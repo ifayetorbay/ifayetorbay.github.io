@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>window.HEYBE_VER = '20261129163415';</script>
-<script src="heybe-web.js?v=20261129163415"></script>
+<script>window.HEYBE_VER = '20261129174314';</script>
+<script src="heybe-web.js?v=20261129174314"></script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -552,6 +552,8 @@ th{text-align:left;color:var(--muted);font-weight:600;font-size:.75rem;letter-sp
 td{padding:8px 0;border-top:1px solid var(--line)}
 td.r,th.r{text-align:right}
 .kb{font-size:.8rem}
+.rfcard{display:flex;flex-direction:column;gap:8px}.rfcard h2{margin:0}.rfcard td{vertical-align:top}.rf-tot td{border-top:0;padding-top:0;color:var(--muted)}
+.rfcard th:nth-child(n+2),.rfcard td:nth-child(n+2){padding-left:8px}.rfcard td.r{white-space:nowrap}
 .kb td.r,.kb th.r{padding-left:6px}
 .kb small{font-size:.7rem}
 
@@ -1710,10 +1712,13 @@ function cancelApply(st, id, newId, by = null, now = Date.now()){
       st.entries.push(t); made.push(t.id); }
     e.tlPaid = []; }
   e.kind = 'iptal'; e.iptal = {at:now, by};
+  // Asıl harcamaya bağlı iadeler de hesaptan çıkar (para tamamen geri gelmiş sayılır); iptal geri alınınca onlar da geri gelir.
+  for (const r of st.entries) if (r.kind === 'expense' && r.iade && r.iade.of === id){ r.kind = 'iptal'; r.iptal = {at:now, by, with:id}; }
   return made;
 }
 function cancelUndo(st, id){
   const e = st.entries.find(x => x.id === id); if (!e || e.kind !== 'iptal') return false;
+  for (const r of st.entries) if (r.kind === 'iptal' && r.iade && r.iade.of === id && r.iptal && r.iptal.with === id){ r.kind = 'expense'; delete r.iptal; }
   const y = e.iptal && e.iptal.yerine; e.kind = 'expense'; delete e.iptal;
   const n = y && st.entries.find(x => x.id === y); if (n && n.yerine === id) delete n.yerine;
   return true;
@@ -1821,8 +1826,9 @@ function addrCands(addr, c){
 // yoksa null.
 const isRep = (st, e) => !!e.yerine && st.entries.some(x => x.id === e.yerine && x.kind === 'iptal');
 function uncancelState(st){
-  if (!st.entries.some(e => e.kind === 'iptal')) return null;
-  return {...st, entries:st.entries.filter(e => !(e.kind === 'expense' && isRep(st, e))).map(e => e.kind === 'iptal' ? {...e, kind:'expense'} : e)};
+  if (!st.entries.some(e => e.kind === 'iptal' && !e.iade)) return null;
+  const rep = new Set(st.entries.filter(e => e.kind === 'expense' && isRep(st, e)).map(e => e.id));
+  return {...st, entries:st.entries.filter(e => !(e.kind === 'expense' && (rep.has(e.id) || (e.iade && rep.has(e.iade.of))))).map(e => e.kind === 'iptal' ? {...e, kind:'expense'} : e)};
 }
 // Değişikliğin kişiye etkisi, kalem kalem: iptal edilen her kayıt ve yerine gelen için kişinin payı ve ödediği (bugünkü TL değeri,
 // kuruş; euro defteri Q ile). d: kalanına etkisi (+ lehine). İptal: d = pay − ödediği (ödediği geri döner, payı düşer); yerine gelen:
@@ -1831,12 +1837,46 @@ function changeLines(st, id, R, Q){
   const out = [], H = st.trip.holder;
   const val = e => { const x = {...e, kind:'expense'}, T = itemTL(x, R, 'T'), E = itemTL(x, R, 'E'), payer = e.paidBy === 'kasa' ? H : e.paidBy;
     return {share:(T.sh[id] || 0) + Math.round((E.sh[id] || 0) * Q), paid:payer === id ? T.v + Math.round(E.v * Q) : 0, kasa:e.paidBy === 'kasa'}; };
-  for (const c of st.entries.filter(e => e.kind === 'iptal').sort((a, b) => ((a.iptal || {}).at || 0) - ((b.iptal || {}).at || 0))){
-    const a = val(c); if (a.share || a.paid) out.push({e:c, kind:'iptal', ...a, d:a.share - a.paid});
+  // Bir kaydın iadeleri (↩️) kaydın kendi satırına katılır: iptal edilenle birlikte iptal olanlar ve yerine gelenin iadeleri.
+  const sum = (e, L) => L.reduce((a, r) => { const v = val(r); return {...a, share:a.share + v.share, paid:a.paid + v.paid}; }, val(e));
+  for (const c of st.entries.filter(e => e.kind === 'iptal' && !e.iade).sort((a, b) => ((a.iptal || {}).at || 0) - ((b.iptal || {}).at || 0))){
+    const a = sum(c, st.entries.filter(x => x.kind === 'iptal' && x.iade && x.iade.of === c.id && x.iptal && x.iptal.with === c.id));
+    if (a.share || a.paid) out.push({e:c, kind:'iptal', ...a, d:a.share - a.paid});
     const r = st.entries.find(x => x.kind === 'expense' && x.yerine === c.id);
-    if (r){ const b = val(r); if (b.share || b.paid) out.push({e:r, kind:'yerine', was:c, ...b, d:b.paid - b.share}); }
+    if (r){ const b = sum(r, st.entries.filter(x => x.kind === 'expense' && x.iade && x.iade.of === r.id)); if (b.share || b.paid) out.push({e:r, kind:'yerine', was:c, ...b, d:b.paid - b.share}); }
   }
   return out;
+}
+// ---- ↩️ Payı iade edildi (2026-11-29, kullanıcı: "gelmeyen arkadaşımız için treni, Sagrada Familia'yı, uçak biletlerini 4 kişilik
+// almıştık; o kendi payını iptal ettirebildi. Kendi payından düşüp hesaplaşmada ona gönderilmesi gibi; basit ve sade") ----
+// Ortak bir harcamada tek kişinin payının tamamı ya da bir kısmı geri geldi. İade, harcamaya bağlı eksi bir kayıttır (e.iade = {of,
+// who}): aynı para birimi, kur, gün ve dönem; yalnız o kişinin payında (among [who]); parayı geri alan "ödeyen"dir (paidBy: asıl
+// harcamanın ödeyeni ya da kişinin kendisi; asıl kasadan ödendiyse para kasaya döner). Yeni kuralla (v2) işler, böylece bütün
+// hesaplar kendiliğinden doğru: toplam ve kişinin payı iade kadar düşer; para ödeyene döndüyse hesaplaşmada kişi ödeyene o kadar
+// ödemiş gibi olur (payını önceden gönderdiyse geri alır), kendisine döndüyse borcu değişmez (para onda). Kesinti (iade < pay)
+// iptal edenin payında kalır. Asıl harcama iptal edilirse iadeleri de çıkar (cancelApply).
+const refundsOf = (st, id) => st.entries.filter(x => x.kind === 'expense' && x.iade && x.iade.of === id);
+// Kişinin o harcamadaki payından iade edilebilecek kalan (harcamanın para biriminde; except: düzenlenen iade).
+function refundRoom(st, ofId, who, except = null){
+  const e = st.entries.find(x => x.id === ofId); if (!e || e.kind !== 'expense' || e.iade || !e.among.includes(who)) return 0;
+  const sh = splitShares(Math.round(e.amount * 100), e.among, e.weights)[who] || 0;
+  const used = refundsOf(st, ofId).filter(x => x.iade.who === who && x.id !== except).reduce((a, x) => a - Math.round(x.amount * 100), 0);
+  return Math.max(0, sh - used) / 100;
+}
+// o = {id (düzenlemede), who, to (paranın döndüğü: asıl ödeyen ya da who), amount (> 0)}. Dönen: iade kaydı ya da null.
+function refundMake(st, ofId, o, newId, by = null){
+  const e = st.entries.find(x => x.id === ofId); if (!e || e.kind !== 'expense' || e.iade || !e.among.includes(o.who)) return null;
+  if (o.to !== e.paidBy && o.to !== o.who) return null;
+  const amt = Math.round(+o.amount * 100); if (!(amt > 0) || amt > Math.round(refundRoom(st, ofId, o.who, o.id) * 100)) return null;
+  const r = {id:o.id || newId(), kind:'expense', iade:{of:e.id, who:o.who}, desc:`İade: ${e.desc}`, cat:e.cat, amount:-amt / 100, cur:e.cur, rate:e.rate, ...(e.tlRate ? {tlRate:e.tlRate} : {}),
+    paidBy:o.to, among:[o.who], weights:null, at:e.at, phase:e.phase || 'trip', v2:1, settleTL:false, tlPaid:[], by, hasPhoto:false, ...(e.tripId ? {tripId:e.tripId} : {})};
+  const i = st.entries.findIndex(x => x.id === r.id); if (i >= 0) st.entries[i] = r; else st.entries.push(r);
+  return r;
+}
+// Hesap'taki "↩️ İadeler" tablosu: kişi kişi, harcamanın para biriminde; asıl harcama ve paranın döndüğü kişiyle.
+function refundRows(st){
+  return st.entries.filter(x => x.kind === 'expense' && x.iade).map(r => ({r, o:st.entries.find(x => x.id === r.iade.of) || null, who:r.iade.who, to:r.paidBy, amount:-r.amount, cur:r.cur}))
+    .sort((a, b) => String(a.who).localeCompare(String(b.who)) || (a.r.at || 0) - (b.r.at || 0));
 }
 // ---- 🐦 Leyo hatırlatıyor (2026-11-28, kullanıcı onayı: "Yarın Erzurum–İstanbul hatırlatması Özet'te olsun; bu tür hatırlatmaları
 // çoğaltalım; maskotumuzu kullanalım") ----
@@ -3060,7 +3100,14 @@ function rowInner(e){
     <span class="mid"><span class="d">${nm(e.from)} → ${nm(e.to)}</span><span class="m">${e.note ? esc(e.note) : 'Hesap kapatma'}${sub}</span></span>
     <span class="amt num"><b>${money(e.amount, e.cur)}</b>${sm}</span></button>`; }
   const cat = catById(e.cat);
+  // ↩️ İade (2026-11-29): kimin payı, para kime döndü; tutar eksi (toplamdan ve payından düşer).
+  if (e.iade && e.kind === 'expense') return `<button class="row iade" data-edit="${e.id}"><span class="ic">↩️</span>
+    <span class="mid"><span class="d">${esc(e.desc)}</span><span class="m">${nm(e.iade.who)} payı · ${refundTo(e)}</span></span>
+    <span class="amt num"><b class="pos">${money(e.amount, e.cur)}</b>${other}</span></button>`;
   // 🚫 İptal edilen rezervasyon: gri satır, tutarın üstü çizili, hesaba girmez; yerine geleni yazılı (2026-11-28).
+  if (e.kind === 'iptal' && e.iade) return `<button class="row iptal" data-edit="${e.id}"><span class="ic">↩️</span>
+    <span class="mid"><span class="d">${esc(e.desc)}</span><span class="m">${nm(e.iade.who)} payı · asıl harcamayla birlikte iptal</span></span>
+    <span class="amt num"><s>${money(e.amount, e.cur)}</s><small>hesaba girmez</small></span></button>`;
   if (e.kind === 'iptal'){ const y = repOf(e);
     return `<button class="row iptal" data-edit="${e.id}"><span class="ic cat-${cat.id}" title="${cat.name}">${catSvg(cat.id)}</span>
     <span class="mid"><span class="d">${esc(e.desc)}</span><span class="m">🚫 İptal edildi${e.iptal && e.iptal.at ? ' · ' + dShort(e.iptal.at) : ''}${y ? ` · yerine: ${esc(y.desc)}` : ''}</span>${e.when ? `<span class="m">${esc(bkLine(e))}</span>` : ''}</span>
@@ -3208,7 +3255,7 @@ function ledgerDetail(id, x, fm = tlk, zt = 100){
     + (gone && Math.abs(P.trip.d) < zt && Math.abs(P.pre.d) >= zt ? `<p class="lnote">${GONE_ICO} Geziye katılmadı; ${P.pre.d < 0 ? 'borcunun' : 'alacağının'} tamamı seyahat öncesinden${preList ? `: ${preList}` : ''}.</p>` : '')
     + (x.kasa || Math.abs(x.rnd) > 0 ? '<p class="lnote">Farka kasada kalan para ve kuruş yuvarlaması dahil.</p>' : '');
   // 🚫 Bu kişinin de olduğu iptal edilen rezervasyonlar (2026-11-28): hesaba girmez; borcun neden düştüğü anlaşılsın.
-  const can = VE().filter(e => e.kind === 'iptal' && ((e.v2 ? v2Cur(e) : 'T') === (zt === 5 ? 'E' : 'T')) && (e.among.includes(id) || e.paidBy === id));
+  const can = VE().filter(e => e.kind === 'iptal' && !e.iade && ((e.v2 ? v2Cur(e) : 'T') === (zt === 5 ? 'E' : 'T')) && (e.among.includes(id) || e.paidBy === id));
   return phTbl + `<div class="leq num">${eq}</div>`
     + (zt === 100 || !hasTL() ? chgLedgerHtml(id) : '')
     + (can.length ? `<p class="lnote">🚫 İptal edildiği için hesaba girmeyen: ${can.map(e => `${esc(e.desc)} (${money(e.amount, e.cur)})`).join(', ')}.</p>` : '')
@@ -3267,7 +3314,7 @@ function viewSettle(C){
     <div class="eur num">${z ? 'Göndereceğin ya da alacağın bir şey yok' : `${b < 0 ? 'göndereceksin' : 'alacaksın'}${netE[S.me] ? ` · ${eu(Math.abs(netE[S.me]))} euro borcu bugünkü kurla dahil` : ` · ≈ ${eu(Math.round(Math.abs(b) / R))}`}`}</div></div>
     <div class="hero-mascot">${leyo(sLy, 'l', 'Leyo')}</div></div>
     ${math ? `<div class="me">${math}</div>` : ''}</section>`;
-  h += changeCard();
+  h += changeCard() + refundCard();
   h += `<section class="bigcard"><div class="head" data-hhost><h2>Senin ödemelerin${help('settle')}</h2><span class="note num">${settleRateText(R)}</span></div>
     <span class="note">${mode === 'min' ? 'Seyahat öncesi + seyahatte, her şey dahil.' : 'Seyahat öncesi + seyahatte, her şey dahil. Her ödeme, kimin harcamasına ortak olduğuna göre.'}${locked ? ' Kur ilk ödemeyle sabitlendi.' : ''}</span>`
     // Daha az ödeme açıkken en üstte uyarı: ödemeler harcamayı yapana değil, birleştirilmiş kişiye gidiyor.
@@ -3298,7 +3345,7 @@ function viewSettle(C){
 // Eğlenceli özet: en çok neye harcandı, en pahalı gün, en çok ödeyen, kahveyi kim ısmarladı, en büyük harcama, en çok
 // harcanan yer. Seyahat bitince "Seyahat hikâyesi", sürerken "Şimdiye kadar". Görsel olarak paylaşılabilir.
 function storyFacts(){
-  const exps = VE().filter(e => e.kind === 'expense'); if (exps.length < 3) return null;
+  const exps = VE().filter(e => e.kind === 'expense' && !e.iade); if (exps.length < 3) return null;
   const C = compute(VS()), P = planState(), facts = [];
   const top = Object.entries(C.cats).sort((a, b) => b[1] - a[1])[0];
   if (top){ const c = catById(top[0]); facts.push([c.icon, 'En çok harcanan', `${c.name} · %${Math.round(top[1] * 100 / (C.total || 1))}`]); }
@@ -3469,6 +3516,7 @@ function viewTrip(){
     ${mg && !isRO() && !isFamily() ? (p.left ? `<button type="button" class="btn sm" data-rejoin="${p.id}" title="Geziye katıldı">↩ Katıldı</button>`
       : S.people.filter(q => !q.left).length > 1 ? `<button type="button" class="btn sm" data-leave="${p.id}" title="Geziye katılmıyor (gelemedi ya da ayrıldı)" aria-label="${esc(p.name)} geziye katılmıyor">${GONE_ICO}</button>` : '') : ''}
   </div></div>`).join('')}</div>
+  ${goneRefundsHtml()}
   ${mg && !isRO() && !isFamily() ? `<p class="hint">${GONE_ICO} ile geziye katılmayanı (gelemedi ya da yarıda ayrıldı) işaretlersin: bundan sonraki harcamalar ona bölünmez, eski payları yerinde kalır.</p>` : ''}
   ${isFamilies() ? `<p class="hint">👤 yetişkin, 🧒 çocuk sayısı: dokundukça artar (en fazla 9, sonra başa döner). Yeni harcamalar bu sayılara göre bölünür.</p>` : ''}
   ${mg ? `<button class="btn block" data-act="addperson">${isFamilies() ? '+ Aile ekle' : '+ Kişi ekle'}</button>` : ''}
@@ -3672,6 +3720,7 @@ function drawSheet(){
     ${f.scanning ? `<div class="scan-stage">${leyo('fis', 'l', 'Leyo')}<div><b>Leyo fişi inceliyor…</b><span>Tutar, mağaza ve tarih otomatik okunuyor.</span></div></div>` : ''}
     <div class="bk" id="fBk">${bkHtml()}</div>
     <div id="fRep">${repHtml()}</div>
+    <div id="fIade">${iadeHtml()}</div>
     <div class="place" id="fPlace">${placeHtml()}</div>
     ${f.id ? (() => { const o = S.entries.find(x => x.id === f.id); return o && o.by && S.people.some(p => p.id === o.by) ? `<p class="note">✍️ ${nmE(o.by)} girdi · ${hhmm(o.at)}</p>` : ''; })() : ''}`;
   } else if (f.mode === 'kasa'){
@@ -3804,12 +3853,14 @@ function drawSheet(){
     body = planBody();
   } else if (f.mode === 'iptal'){
     body = iptalBody(f);
+  } else if (f.mode === 'iade'){
+    body = iadeBody(f);
   } else if (f.mode === 'share'){
     body = `<p class="note">Metni kopyalayıp grubunuza yapıştırabilirsin.</p><textarea class="copy" id="shareTxt" readonly>${esc(f.text)}</textarea>`;
   }
   body = kindSeg + body;
-  const titles = {ozd:OZD_T[f.key] || 'Ayrıntı', album:'📖 Seyahat albümü', iptal:'🚫 İptal edilen rezervasyon', expense: f.id ? 'Harcamayı düzenle' : f.swap ? '🔁 Yerine yenisi' : 'Yeni harcama', kasa: f.id ? 'Kasa kaydı' : 'Kasaya para ekle', transfer: f.from === 'kasa' ? 'Kasadan geri verilen' : f.pick ? 'Para gönderdim' : 'Ödeme', newtrip: 'Yeni seyahat', delperson: f.direct ? 'Geziye katılmıyor' : 'Katılımcıyı sil', addpeople: isFamilies() ? 'Aile ekle' : 'Kişi ekle', solo: f.id ? '🔒 Kişisel harcama' : 'Yeni harcama', shop: f.ret ? (f.id ? 'Ürün iadesini düzenle' : 'Ürün iadesi ekle') : f.id ? 'Alışverişi düzenle' : 'Alışveriş ekle', trips: 'Seyahatlerim', plan: '📅 Seyahat planı', guide: '🧭 Gezi rehberi', wiz: '🐦 Leyo\'yla planla', who: 'Sen kimsin?', tfform: 'Tax-free formu', emoji: f.mode === 'emoji' ? `${nm(f.pid)} · emoji seç` : '', ios: 'Önce ana ekrana ekle', share: 'Hesap özeti', kasaempty: 'Kasayı boşalt'};
-  const saveLbl = {expense:'Kaydet', delperson:f.mode === 'delperson' && (f.how || 'ayril') === 'ayril' && !(person(f.pid) || {}).left ? 'Katılmıyor olarak kaydet' : 'Aktar ve sil', addpeople:'Ekle', shop:'Kaydet', solo:'Kaydet', kasa:'Kasaya ekle', transfer:'Kaydet', newtrip:'Seyahati başlat', share:'Kopyala'}[f.mode];
+  const titles = {ozd:OZD_T[f.key] || 'Ayrıntı', album:'📖 Seyahat albümü', iptal:'🚫 İptal edilen rezervasyon', iade:'↩️ Payı iade edildi', expense: f.id ? 'Harcamayı düzenle' : f.swap ? '🔁 Yerine yenisi' : 'Yeni harcama', kasa: f.id ? 'Kasa kaydı' : 'Kasaya para ekle', transfer: f.from === 'kasa' ? 'Kasadan geri verilen' : f.pick ? 'Para gönderdim' : 'Ödeme', newtrip: 'Yeni seyahat', delperson: f.direct ? 'Geziye katılmıyor' : 'Katılımcıyı sil', addpeople: isFamilies() ? 'Aile ekle' : 'Kişi ekle', solo: f.id ? '🔒 Kişisel harcama' : 'Yeni harcama', shop: f.ret ? (f.id ? 'Ürün iadesini düzenle' : 'Ürün iadesi ekle') : f.id ? 'Alışverişi düzenle' : 'Alışveriş ekle', trips: 'Seyahatlerim', plan: '📅 Seyahat planı', guide: '🧭 Gezi rehberi', wiz: '🐦 Leyo\'yla planla', who: 'Sen kimsin?', tfform: 'Tax-free formu', emoji: f.mode === 'emoji' ? `${nm(f.pid)} · emoji seç` : '', ios: 'Önce ana ekrana ekle', share: 'Hesap özeti', kasaempty: 'Kasayı boşalt'};
+  const saveLbl = {expense:'Kaydet', iade:'Kaydet', delperson:f.mode === 'delperson' && (f.how || 'ayril') === 'ayril' && !(person(f.pid) || {}).left ? 'Katılmıyor olarak kaydet' : 'Aktar ve sil', addpeople:'Ekle', shop:'Kaydet', solo:'Kaydet', kasa:'Kasaya ekle', transfer:'Kaydet', newtrip:'Seyahati başlat', share:'Kopyala'}[f.mode];
   saveDraft();
   // Dışarıya dokunmak formu kapatmaz; sadece × ile kapanır.
   // Açık pencere yeniden çizilirken pencerenin kendisi korunur, yalnız içi yenilenir: telefonda kaydırma ve ivme kesilmez
@@ -3829,6 +3880,8 @@ function drawSheet(){
 // ve Sil (gri kaydı listeden tamamen kaldırır; yanlış girilmiş rezervasyon için).
 function iptalBody(f){
   const e = S.entries.find(x => x.id === f.id); if (!e) return '<p class="note">Bu kayıt artık yok.</p>';
+  if (e.iade){ const o = S.entries.find(x => x.id === e.iade.of);
+    return `<div class="ipt"><p class="ipt-st">↩️ ${esc(e.desc)} · ${money(-e.amount, e.cur)}</p><p class="note">Asıl harcama${o ? ` (${esc(o.desc)})` : ''} iptal edildiği için bu iade de hesaba girmiyor; asıl harcamanın iptali geri alınırsa bu da geri gelir.</p></div>`; }
   const cat = catById(e.cat), y = repOf(e), by = e.iptal && e.iptal.by && S.people.some(p => p.id === e.iptal.by) ? e.iptal.by : null;
   return `<div class="ipt"><div class="ipt-h"><span class="ic cat-${cat.id}">${catSvg(cat.id)}</span><span class="mid"><b>${esc(e.desc)}</b><span class="note">${e.when ? esc(bkLine(e)) + ' · ' : ''}${e.paidBy === 'kasa' ? 'kasadan ödenmişti' : nm(e.paidBy) + ' ödemişti'} · ${e.among.length} kişi</span></span><s class="num">${money(e.amount, e.cur)}</s></div>
     <p class="ipt-st">🚫 İptal edildi${e.iptal && e.iptal.at ? ' · ' + dShort(e.iptal.at) : ''}${by ? ' · ' + nm(by) : ''}</p>
@@ -3948,6 +4001,7 @@ function startPay(from, to){
   openSheet({mode:'transfer', pick:true, total:true, cur:'TRY', rate:S.trip.rate, from, to, amount:payDefault(from, to), autoAmt:true, note:payNote(from, to)});
 }
 function startExpense(e){
+  if (e && e.iade){ const o = S.entries.find(x => x.id === e.iade.of); if (o) startRefund(o, e); return; }
   if (e) openSheet({mode:'expense', id:e.id, phase:phaseOf(e, S), amount:nf.format(e.amount), cur:e.cur, desc:e.desc, cat:e.cat, catManual:true, paidBy:e.paidBy, among:[...e.among], weights:e.weights ? {...e.weights} : null, rate:e.rate, settleTL:!!e.settleTL, date:isoDay(e.at), phaseManual:true,
     photo:photoSrc(e), photoChanged:false, when:fixYear(e.when) || '', until:fixYear(e.until) || '', from:e.from || '', to:e.to || '', bagOk:!!e.bagOk, place:e.place || null, lat:e.lat, lon:e.lon, placeState:e.place ? 'ok' : 'off', dest:e.dest || null});
   else {
@@ -3957,6 +4011,52 @@ function startExpense(e){
       settleTL:pre, photo:null, photoChanged:false, place:null, placeState:'loading'});
     locate(form);
   }
+}
+// ↩️ Payı iade edildi (2026-11-29; hesap kuralı çekirdekte, refundMake): kimin payı (gelmeyenler önde; tek gelmeyen varsa seçili),
+// ne kadar geri geldi (varsayılan payının kalanı; kesinti varsa düzeltilir, kesinti onun payında kalır), para kime döndü (asıl
+// harcamanın ödeyeni, varsayılan; ya da kişinin kendisi). r: düzenlenen iade, who: önceden seçili kişi (Katılımcılar kısayolu).
+const refundPeople = o => o.among.slice().sort((a, b) => !!(person(b) || {}).left - !!(person(a) || {}).left);
+const refundTo = r => r.paidBy === r.iade.who ? 'para kendisine döndü' : r.paidBy === 'kasa' ? 'para kasaya döndü' : `parayı ${nm(r.paidBy)} aldı`;
+function startRefund(o, r = null, who = null){
+  if (!o || o.kind !== 'expense' || o.iade) return;
+  const gone = o.among.filter(id => (person(id) || {}).left), w = r ? r.iade.who : who || (gone.length === 1 ? gone[0] : null);
+  openSheet({mode:'iade', of:o.id, id:r ? r.id : null, who:w, to:r ? r.paidBy : o.paidBy, amount:r ? nf.format(-r.amount) : w ? nf.format(refundRoom(S, o.id, w)) : ''});
+}
+function iadeBody(f){
+  const o = S.entries.find(x => x.id === f.of); if (!o || o.kind !== 'expense') return '<p class="note">Bu harcama artık yok.</p>';
+  const sh = splitShares(Math.round(o.amount * 100), o.among, o.weights), w = f.who, a = parseAmt(f.amount) || 0;
+  const room = w ? refundRoom(S, o.id, w, f.id) : 0, P = o.paidBy, m = v => money(v, o.cur);
+  return `<div class="ipt-h" style="filter:none;opacity:1"><span class="ic cat-${catById(o.cat).id}">${catSvg(o.cat)}</span><span class="mid"><b style="text-decoration:none">${esc(o.desc)}</b><span class="note">${P === 'kasa' ? 'kasadan ödendi' : nm(P) + ' ödedi'} · ${o.among.length} kişi${o.when ? ' · ' + esc(bkLine(o)) : ''}</span></span><span class="num">${m(o.amount)}</span></div>
+    <div class="f"><span class="lab">Kimin payı iade edildi?</span><div class="chips">${refundPeople(o).map(id => chip(`${nm(id)} · ${m((sh[id] || 0) / 100)}`, w === id, `data-iwho="${id}"`)).join('')}</div></div>
+    <div class="f"><label for="fIAmt">Ne kadar geri geldi? (${symOf(o.cur)})</label><input class="inp num" id="fIAmt" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(f.amount || '')}">
+      ${w ? `<span class="note">Payının ${f.id ? '' : 'iade edilmemiş '}kısmı ${m(room)}. Kesinti varsa yalnız geri geleni yaz.</span>` : ''}</div>
+    <div class="f"><span class="lab">Para kime döndü?</span><div class="chips">${chip(P === 'kasa' ? '💰 Kasaya' : `${nm(P)} · ödeyen`, f.to === P, `data-ito="${P}"`)}${w && w !== P ? chip(`${nm(w)} · kendisine`, f.to === w, `data-ito="${w}"`) : ''}</div></div>
+    <p class="repn" id="fIFx">${esc(iadeFx(f))}</p>`;
+}
+// Ne olacağı (tutar yazılırken yenilenir).
+function iadeFx(f){
+  const o = S.entries.find(x => x.id === f.of), w = f.who; if (!o) return ''; if (!w) return 'Önce kimin payının iade edildiğini seç.';
+  const a = parseAmt(f.amount) || 0, room = refundRoom(S, o.id, w, f.id), P = o.paidBy, m = v => money(v, o.cur);
+  return `${rawName(w)}: payı ${m(room)} → ${m(Math.max(0, room - a))}${a < room && a > 0 ? ' (kalanı kesinti, onun payında)' : ''}. Toplam ${m(a)} azalır. `
+    + (f.to === w ? 'Para kendisine döndüğü için hesaplaşmada borcu değişmez (para onda).' : f.to === 'kasa' ? 'Para kasaya döner.'
+      : `Parayı ${rawName(P)} aldığı için hesaplaşmada ${rawName(w)} bu kadar ödemiş sayılır; payını önceden gönderdiyse bu para ona geri gönderilir.`);
+}
+// Ortak harcamanın formunda: iadeleri ve "↩️ Bir kişinin payı iade edildi".
+function iadeHtml(){
+  const f = form; if (!f || f.mode !== 'expense' || !f.id) return '';
+  const e = S.entries.find(x => x.id === f.id); if (!e || e.kind !== 'expense' || e.iade || e.among.length < 2) return '';
+  const L = refundsOf(S, e.id);
+  return `<div class="iadebox">${L.map(r => `<button type="button" class="mrow" data-edit="${r.id}"><span>↩️ ${nm(r.iade.who)} payı iade edildi<small>${refundTo(r)}</small></span><span class="num">${money(-r.amount, r.cur)} ›</span></button>`).join('')}
+    ${isRO() ? '' : `<button type="button" class="btn block" data-act="iadeadd">↩️ Bir kişinin payı iade edildi</button>`}</div>`;
+}
+// Katılımcılar: geziye katılmayanın payı olan ortak rezervasyonlar ve seyahat öncesi harcamalar; her birinde "↩️ İade" kısayolu.
+function goneRefundsHtml(){
+  if (isRO() || isFamily()) return '';
+  const G = S.people.filter(p => p.left); if (!G.length) return '';
+  const out = G.map(p => { const L = S.entries.filter(e => e.kind === 'expense' && !e.iade && e.among.length > 1 && e.among.includes(p.id) && (isBooking(e) || phaseOf(e, S) === 'pre')); if (!L.length) return '';
+    return `<div class="list"><div class="lsub" style="padding:10px 14px 0">${GONE_ICO} ${esc(p.name)} · payı olan rezervasyonlar</div>${L.map(e => { const room = refundRoom(S, e.id, p.id), sh = splitShares(Math.round(e.amount * 100), e.among, e.weights)[p.id] / 100, done = sh - room;
+      return `<div class="row"><span class="mid"><span class="d">${esc(e.desc)}</span><span class="m">payı ${money(sh, e.cur)}${done > 0 ? ` · ↩️ ${money(done, e.cur)} iade edildi` : ''}</span></span>${room > 0 ? `<button type="button" class="btn sm" data-iadep="${e.id}" data-iwho="${p.id}">↩️ İade</button>` : '<span class="note">tamamı iade</span>'}</div>`; }).join('')}</div>`; }).join('');
+  return out ? out + `<p class="hint">Gelmeyen kişi kendi biletini iptal ettirebildiyse "↩️ İade" ile işaretle: payından düşer, hesaplaşma kendiliğinden düzelir.</p>` : '';
 }
 // 🔁 Değiştir (2026-11-29): eski rezervasyonun yerine yenisi. Form eskisinden dolu açılır (tür, ad, kişiler ve ağırlıkları, ödeyen, para
 // birimi, tarihler); tutar, adres ve fiş boş. Eski kayıt hesaptaysa kaydedince iptal edilir ve bağlanır (f.replaces → replaceApply); zaten
@@ -4055,6 +4155,7 @@ function fixYear(w){
   return w;
 }
 function bkKind(f){
+  if (f.iade) return null;   // ↩️ iade kaydı rezervasyon değildir (seyahat planına, iptal ve yerine eşleşmesine girmez)
   if (f.cat === 'konaklama') return 'stay';
   if (f.cat === 'aktivite') return 'event';
   const toks = String(f.desc || '').toLocaleLowerCase('tr').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -4079,7 +4180,7 @@ function drawBk(){ const el = document.getElementById('fBk'); if (el) el.innerHT
 // 🔁 Yerine gelen rezervasyon (2026-11-28, kullanıcı: "Airbnb evi ya da Sevilla evi yazınca iptal edilenin yerine geldiğini kendisi
 // anlasın"): yeni kayıtta iptal edilmiş bir rezervasyonun yerine mi diye bakılır (cancelMatch). Güçlü eşleşmede kendiliğinden (kısa
 // not, "Değil" ile vazgeçilir), zayıfta tek dokunuşla ("… yerine mi?"). Kaydedince bağlanır; boş tarihler iptal edilenden gelir.
-const repKind = e => { const k = bkKind(e); return k === 'stay' || k === 'trip' ? k : e.when || e.cat === 'aktivite' ? 'event' : null; };
+const repKind = e => { if (e.iade) return null; const k = bkKind(e); return k === 'stay' || k === 'trip' ? k : e.when || e.cat === 'aktivite' ? 'event' : null; };
 const repK = () => ({kind:repKind, city:stayCity, cities:new Set([...S.entries.filter(e => (e.kind === 'expense' || e.kind === 'iptal') && bkKind(e) === 'stay').map(stayCity), ...Object.keys(S.trip.guide || {})].filter(Boolean).map(c => c.toLocaleLowerCase('tr')))});
 function repMatch(f){
   if (!f || f.mode !== 'expense' || f.id || !S.entries.some(e => e.kind === 'iptal')) return null;
@@ -7922,6 +8023,16 @@ function copyText(text, okMsg){
 function submit(){
   const f = form, err = document.getElementById('fErr');
   const fail = m => { err.textContent = m; };
+  if (f.mode === 'iade'){
+    const o = S.entries.find(x => x.id === f.of); if (!o || o.kind !== 'expense') return fail('Bu harcama artık yok.');
+    if (!f.who) return fail('Kimin payının iade edildiğini seç.');
+    const a = parseAmt(f.amount); if (!(a > 0)) return fail('Ne kadar geri geldiğini yaz.');
+    const room = refundRoom(S, o.id, f.who, f.id); if (Math.round(a * 100) > Math.round(room * 100)) return fail(`En çok ${money(room, o.cur)} iade edilebilir (payının iade edilmemiş kısmı).`);
+    const r = refundMake(S, o.id, {id:f.id || null, who:f.who, to:f.to, amount:a}, uid, S.me); if (!r) return fail('İade kaydedilemedi.');
+    logEvent(`${f.id ? 'iadeyi düzenledi' : 'iade ekledi'}: ${o.desc} · ${rawName(f.who)} payı ${money(a, o.cur)}`);
+    flashId = r.id; closeSheet(); render();
+    return toast(`↩️ ${rawName(f.who)} payından ${money(a, o.cur)} iade kaydedildi. ${f.to === f.who ? 'Para onda; borcu değişmez.' : 'Hesaplaşma buna göre düzeldi.'}`, {ms:6000});
+  }
   if (f.mode === 'share'){
     const ta = document.getElementById('shareTxt');
     try { navigator.clipboard.writeText(f.text).then(() => { closeSheet(); toast('Kopyalandı'); }, () => { ta.select(); fail('Otomatik kopyalanamadı; metin seçildi, elle kopyalayabilirsin.'); }); }
@@ -9547,7 +9658,7 @@ function soloRow(x){ const c = catById(x.cat);
 function funCounts(shared = false){
   const K = [['☕', 'kahve', /kahve|coffee|caf[eé]|espresso|cappuccino|latte/i], ['🚕', 'taksi', /taksi|taxi|uber|bolt|cabify/i], ['🏛️', 'müze', /m[üu]ze|museum|museo|mus[ée]e/i],
     ['🍦', 'dondurma', /dondurma|gelato|ice ?cream|helado/i], ['🍕', 'pizza', /pizza/i], ['🍺', 'bira', /bira|beer|birra|cerveza/i], ['🚇', 'metro', /metro|subway|u-?bahn/i]];
-  const txt = [...VE().filter(e => e.kind === 'expense').map(e => e.desc), ...(shared ? [] : (SH.solo || []).map(x => x.desc))].map(t => String(t || ''));   // shared: albüm (kişisel kayıt girmez)
+  const txt = [...VE().filter(e => e.kind === 'expense' && !e.iade).map(e => e.desc), ...(shared ? [] : (SH.solo || []).map(x => x.desc))].map(t => String(t || ''));   // shared: albüm (kişisel kayıt girmez)
   return K.map(([ic, l, re]) => ({ic, l, n:txt.filter(t => re.test(t)).length})).filter(x => x.n > 0).sort((a, c) => c.n - a.n);
 }
 // Grubun günleri (ortak harcamalar, euro sent): seyahat öncesi tek satır; seyahat günleri tarih sırasıyla, en büyük harcamasıyla.
@@ -9671,19 +9782,26 @@ function ozBudgetRows(ph, P, C){
     + (topTL ? ozLn('En çok harcanan', `${top[0].icon} ${top[0].name}`, `kişi başı ${ozF(topTL)} · bütçeden %${Math.round(topTL * 100 / P.plan)}`) : '');
 }
 function ozBudgetW(ph, P, C){
-  if (!(P.plan > 0)) return ph === 'post' ? (cancelLine() ? `<section class="ozw"><div class="ozw-h"><span>💰 Bütçe</span></div>${cancelLine()}</section>` : '') : `<section class="ozw"><div class="ozw-h"><span>💰 Bütçe</span></div><span class="mut">Kişi başı bütçe belirlersen burada gidişatı görürsün: kalan, günlük sınır ve seyahat sonu tahmini.</span>${cancelLine()}<button type="button" class="btn sm" data-tab="trip" data-tg="tg_budget">Bütçe belirle</button></section>`;
+  if (!(P.plan > 0)) return ph === 'post' ? (cancelLine() || refundLine() ? `<section class="ozw"><div class="ozw-h"><span>💰 Bütçe</span></div>${cancelLine()}${refundLine()}</section>` : '') : `<section class="ozw"><div class="ozw-h"><span>💰 Bütçe</span></div><span class="mut">Kişi başı bütçe belirlersen burada gidişatı görürsün: kalan, günlük sınır ve seyahat sonu tahmini.</span>${cancelLine()}<button type="button" class="btn sm" data-tab="trip" data-tg="tg_budget">Bütçe belirle</button></section>`;
   const pct = Math.round((ph === 'pre' ? P.pre : P.spent) * 100 / P.plan);
   return `<button type="button" class="ozw" data-ozd="butce"><div class="ozw-h"><span>💰 ${ph === 'pre' ? 'Bütçe planı' : ph === 'trip' ? 'Bütçe nabzı' : 'Bütçe sonucu'}</span><span class="num">%${pct}</span></div>
-    <div class="tr"><i class="${pct > 100 ? 'over' : pct > 80 ? 'near' : ''}" style="width:${Math.min(100, pct)}%"></i></div>${ozBudgetRows(ph, P, C)}${cancelLine()}</button>`;
+    <div class="tr"><i class="${pct > 100 ? 'over' : pct > 80 ? 'near' : ''}" style="width:${Math.min(100, pct)}%"></i></div>${ozBudgetRows(ph, P, C)}${cancelLine()}${refundLine()}</button>`;
 }
 // 🚫 İptaller bütçede (2026-11-28, kullanıcı: "bütçede iptal edilen eksi, yenisi artı görünsün"): iptal edilenler eksi, yerine gelenler
 // artı; tutarlar kaydın kendi para biriminde (karışıksa bugünkü TL değeriyle). Toplamlar zaten iptalsiz hesaplanır; bu satır yalnız
 // neyin düştüğünü gösterir. rows: Özet ayrıntısı ve raporlar için [iptal, yerine gelen] çiftleri.
 function cancelInfo(L = VE()){
-  const X = L.filter(e => e.kind === 'iptal').sort((a, c) => a.at - c.at); if (!X.length) return null;
+  const X = L.filter(e => e.kind === 'iptal' && !e.iade).sort((a, c) => a.at - c.at); if (!X.length) return null;
   const R = X.map(repOf).filter(Boolean);
   const amt = a => { const c = [...new Set(a.map(e => e.cur))]; return c.length === 1 ? money(a.reduce((s, e) => s + e.amount, 0), c[0]) : tlk(a.reduce((s, e) => s + tlKurus(e), 0)); };
   return {X, R, minus:amt(X), plus:R.length ? amt(R) : '', rows:X.map(e => [e, repOf(e)])};
+}
+// ↩️ İadeler (bütçe kartı, 2026-11-29): toplamdan düşen iadeler ve kimin payından.
+function refundLine(){
+  const L = VE().filter(e => e.kind === 'expense' && e.iade); if (!L.length) return '';
+  const by = {}; L.forEach(r => { (by[r.iade.who] = by[r.iade.who] || []).push(r); });
+  const amt = a => { const c = [...new Set(a.map(e => e.cur))]; return c.length === 1 ? money(-a.reduce((x, e) => x + e.amount, 0), c[0]) : tlk(-a.reduce((x, e) => x + tlKurus(e), 0)); };
+  return `<div class="ozcan"><span>↩️ ${L.length} iade <b class="num pos">−${amt(L)}</b></span><small>${Object.entries(by).map(([id, a]) => `${esc(rawName(id))} ${amt(a)}`).join(' · ')} · kişinin payından ve toplamdan düştü.</small></div>`;
 }
 function cancelLine(){
   const I = cancelInfo(); if (!I) return '';
@@ -9743,6 +9861,20 @@ function chgRowsHtml(x, you = true){
   return chgReasons(x, you).map(([t, v]) => `<div class="chg-ln"><span>${t}</span><b class="num ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${chgAmt(v)}</b></div>`).join('');
 }
 // Hesap sekmesinde, kişinin durumunun altında: önce → şimdi, nedenleri, ödemeleri değiştiyse önce/şimdi.
+// ↩️ İadeler tablosu (Hesap, 2026-11-29, kullanıcı: "kişinin ne kadar iptal edildiğini özet tablo şeklinde hesaplaşmada göster, herkes
+// anlasın"): kişi kişi iade edilen paylar (harcama, tutar, parayı kim aldı), birden çoksa kişinin toplamı. Geziye katılmayan kişi yalnız
+// kendini ilgilendirenleri görür (VE, meLeft).
+function refundCard(){
+  let T = refundRows({entries:VE()}); if (meLeft()) T = T.filter(x => x.who === S.me || x.to === S.me); if (!T.length) return '';
+  const by = new Map(); T.forEach(x => { if (!by.has(x.who)) by.set(x.who, []); by.get(x.who).push(x); });
+  const sum = a => { const c = [...new Set(a.map(x => x.cur))]; return c.length === 1 ? money(a.reduce((v, x) => v + x.amount, 0), c[0]) : tlk(-a.reduce((v, x) => v + tlKurus(x.r), 0)); };
+  const toTxt = x => x.to === x.who ? 'kendisi' : x.to === 'kasa' ? 'kasa' : rawName(x.to);
+  const rows = [...by].map(([id, a]) => a.map((x, i) => `<tr><td>${i ? '' : nm(id)}</td><td>${esc(x.o ? x.o.desc : x.r.desc.replace(/^İade:\s*/, ''))}</td><td class="r num">${money(x.amount, x.cur)}</td><td>${esc(toTxt(x))}</td></tr>`).join('')
+    + (a.length > 1 ? `<tr class="rf-tot"><td></td><td>${esc(rawName(id))} toplam</td><td class="r num"><b>${sum(a)}</b></td><td></td></tr>` : '')).join('');
+  return `<section class="card rfcard"><h2>↩️ İadeler</h2>
+    <p class="note">Biletini ya da payını iptal ettiren kişinin payından düşenler. Parayı ödeyen aldıysa hesaplaşmada kişi o kadar ödemiş sayılır; payını önceden gönderdiyse bu tutar ona geri gönderilir. Para kişinin kendisine döndüyse borcu değişmez. Ödemeler aşağıda buna göre.</p>
+    <table class="kb"><thead><tr><th>Kişi</th><th>Ne</th><th class="r">İade</th><th>Parayı alan</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+}
 function changeCard(){
   const x = chgOf(S.me); if (!x || (Math.abs(x.d) < 100 && !x.payCh)) return '';
   return `<section class="card chgcard"><h2>🔁 ${x.stay ? 'Ev' : 'Rezervasyon'} değişti: hesabın nasıl değişti?</h2>
@@ -10500,7 +10632,7 @@ function removePerson(id, target){
 // Arşivlenen seyahat salt okunurdur: ekleme, düzenleme, silme ve ödeme kapalı; sadece görüntülenir.
 // Ayar seyahatle birlikte buluta gider, herkeste arşivde görünür. Seyahat sekmesinden geri açılabilir.
 const isRO = () => !!(S.trip && S.trip.closed);
-const RO_ACTS = new Set(['add', 'uncancel', 'replace', 'repyes', 'repunlink', 'pay', 'addshop', 'addgift', 'kasa', 'kasaempty', 'paid', 'editplan', 'saveplan', 'shoplimit', 'saveshoplimit',
+const RO_ACTS = new Set(['add', 'uncancel', 'iadeadd', 'replace', 'repyes', 'repunlink', 'pay', 'addshop', 'addgift', 'kasa', 'kasaempty', 'paid', 'editplan', 'saveplan', 'shoplimit', 'saveshoplimit',
   'setmode', 'addperson', 'scan', 'plus', 'addline', 'rate', 'copyamt']);
 let confirmArc = false, tripMore = false;   // tripMore: Seyahat kartındaki ••• (arşivle, sil) açık mı
 
@@ -10816,6 +10948,7 @@ async function exportXlsx(){
     h.autoFilter = {from:'A1', to:`J${exps.length + 1}`};
   }
   xlsxCancels(wb, head, TRY, EUR, S.entries);
+  xlsxRefunds(wb, head, TRY, EUR, S.entries);
   // Kategoriler
   const k = wb.addWorksheet('Kategoriler');
   k.columns = [{header:'Kategori', width:18}, {header:'Euro', width:14}, {header:'Pay', width:10}];
@@ -11053,6 +11186,7 @@ function tripPdfPages(emit, dry){
     table([['Tarih', M + 14, 'left'], ['Açıklama', M + 130, 'left', 480], ['Ödeyen', M + 630, 'left', 180], ['Harcama', M + 950, 'right'], ['Payın', W - M - 14, 'right']],
       [...byPh(P.shares, r => ({cells:[dmy(r.e.at), r.e.desc, r.e.paidBy === 'kasa' ? 'Ortak kasa' : rawName(r.e.paidBy), money(r.e.amount, r.e.cur), eu(r.v)]})), {total:['Toplam', null, null, null, eu(P.pre + P.trip)]}]); }
   pdfCancels(S.entries, {page, title, fit, get x(){ return x; }, get y(){ return y; }, set y(v){ y = v; }, W, H, M}, S.me);
+  pdfRefunds(S.entries, {page, title, fit, get x(){ return x; }, get y(){ return y; }, set y(v){ y = v; }, W, H, M}, S.me);
   if (P.soloRows.length){ if (P.shares.length) title('🔒 Kişisel harcamaların', 260); else part('🔒', 'Kişisel harcamaların', 'Yalnız sende; seyahatin toplamına ve hesaplaşmaya girmez.');
     table([['Tarih', M + 14, 'left'], ['Açıklama', M + 130, 'left', 500], ['Kategori', M + 650, 'left', 180], ['Tutar', M + 950, 'right'], ['€', W - M - 14, 'right']],
       [...byPh(P.soloRows, r => ({cells:[dmy(r.x.at), r.x.desc, catById(r.x.cat).name, money(r.x.amount, r.x.cur), eu(r.v)]})), {total:['Toplam', null, null, null, eu(P.solo)]}]); }
@@ -11232,6 +11366,7 @@ function tripXlsx(ExcelJS, R){
   if (P.shares.length) sp.autoFilter = {from:'A1', to:`I${P.shares.length + 1}`};
   // Kişisel harcamalarım
   xlsxCancels(wb, head, TRY, EUR, S.entries, S.me);   // 🚫 payının olduğu iptal edilenler (hesaba girmedi)
+  xlsxRefunds(wb, head, TRY, EUR, S.entries, S.me);   // ↩️ kendi payından ya da kendisine dönen iadeler
   const SK = 'Kişisel harcamalarım', sk = wb.addWorksheet(SK, {views:[{state:'frozen', ySplit:1}]});
   sk.columns = [{header:'Tarih', width:11}, {header:'Açıklama', width:32}, {header:'Kategori', width:13}, {header:'Dönem', width:15}, {header:'Tutar', width:12}, {header:'Birim', width:7}, {header:'€ karşılığı', width:13}, {header:'Yer', width:24}];
   head(sk.getRow(1));
@@ -11504,6 +11639,7 @@ function pdfPages(){
     x.textAlign = 'right'; x.font = FONT(600, 20); x.fillText(money(e.amount, e.cur), W - M - 16, y + 24); x.textAlign = 'left'; y += 42;
   });
   pdfCancels(S.entries, {page, title, fit, get x(){ return x; }, get y(){ return y; }, set y(v){ y = v; }, W, H, M});
+  pdfRefunds(S.entries, {page, title, fit, get x(){ return x; }, get y(){ return y; }, set y(v){ y = v; }, W, H, M});
   pages.forEach((p, i) => { const g = p.getContext('2d'); g.font = FONT(400, 16); g.fillStyle = '#93A4AE'; g.fillText(`Heybe · ${S.trip.name} · ${i + 1}/${pages.length}`, M, H - 36); });
   return pages;
 }
@@ -11549,6 +11685,39 @@ function pdfCancels(L, T, me = null){
     for (const [t2, v2] of rs){ x.fillText(T.fit(t2, W - 2 * M - 220, FONT(400, 16)), cx[0] + 14, T.y + 16); x.textAlign = 'right'; x.fillText(chgAmt(v2), cx[3], T.y + 16); x.textAlign = 'left'; T.y += 26; }
     x.strokeStyle = RPT.line; x.lineWidth = 1; x.beginPath(); x.moveTo(M, T.y + 4); x.lineTo(W - M, T.y + 4); x.stroke(); T.y += 14;
   }
+}
+// ↩️ İadeler (raporlar, 2026-11-29): kimin payından, hangi harcamadan, ne kadar, parayı kim aldı. Gezi raporunda (me) yalnız kişiyi
+// ilgilendirenler (kendi payı ya da parayı o aldı).
+const refundToName = r => r.to === r.who ? 'kendisi' : r.to === 'kasa' ? 'ortak kasa' : rawName(r.to);
+function pdfRefunds(L, T, me = null){
+  const R = refundRows({entries:L}).filter(r => !me || r.who === me || r.to === me); if (!R.length) return;
+  const {W, H, M} = T; if (T.y + 160 > H - M) T.page();
+  T.title('↩️ İadeler');
+  let x = T.x; x.fillStyle = RPT.muted; x.font = FONT(400, 19);
+  x.fillText(T.fit('Kişinin payından ve toplamdan düştü. Parayı ödeyen aldıysa kişi o kadar ödemiş sayılır; kendisi aldıysa borcu değişmez.', W - 2 * M, FONT(400, 19)), M, T.y + 20); T.y += 44;
+  const cx = [M + 14, M + 250, W - M - 300, W - M - 14];
+  const hd = () => { x.fillStyle = RPT.soft; rr(x, M, T.y, W - 2 * M, 40, 8); x.fill(); x.fillStyle = RPT.muted; x.font = FONT(700, 18);
+    x.fillText('Kişi', cx[0], T.y + 26); x.fillText('Harcama', cx[1], T.y + 26); x.fillText('Parayı alan', cx[2], T.y + 26); x.textAlign = 'right'; x.fillText('İade', cx[3], T.y + 26); x.textAlign = 'left'; T.y += 48; };
+  hd();
+  for (const r of R){
+    if (T.y + 40 > H - M){ T.page(); x = T.x; hd(); }
+    x.fillStyle = RPT.ink; x.font = FONT(700, 20); x.fillText(T.fit(rawName(r.who), cx[1] - cx[0] - 16, FONT(700, 20)), cx[0], T.y + 22);
+    x.font = FONT(500, 19); x.fillText(T.fit(r.o ? r.o.desc : r.r.desc, cx[2] - cx[1] - 20, FONT(500, 19)), cx[1], T.y + 22);
+    x.fillText(T.fit(refundToName(r), 170, FONT(500, 19)), cx[2], T.y + 22);
+    x.textAlign = 'right'; x.font = FONT(800, 20); x.fillStyle = '#1B7A4F'; x.fillText(money(r.amount, r.cur), cx[3], T.y + 22); x.textAlign = 'left';
+    x.strokeStyle = RPT.line; x.lineWidth = 1; x.beginPath(); x.moveTo(M, T.y + 34); x.lineTo(W - M, T.y + 34); x.stroke(); T.y += 40;
+  }
+}
+function xlsxRefunds(wb, head, TRY, EUR, L, me = null){
+  const R = refundRows({entries:L}).filter(r => !me || r.who === me || r.to === me); if (!R.length) return;
+  const w = wb.addWorksheet('İadeler', {views:[{state:'frozen', ySplit:1}]});
+  w.columns = [{header:'Kişi', key:'p', width:16}, {header:'Harcama', key:'a', width:30}, {header:'Tarih', key:'d', width:12}, {header:'İade', key:'t', width:13}, {header:'Birim', key:'c', width:7},
+    {header:'TL (girildiği gün)', key:'tl', width:17}, {header:'Parayı alan', key:'o', width:16}];
+  head(w.getRow(1));
+  for (const r of R){ const row = w.addRow({p:rawName(r.who), a:r.o ? r.o.desc : r.r.desc, d:new Date(r.r.at), t:r.amount, c:r.cur, tl:-tlKurus(r.r) / 100, o:refundToName(r)});
+    row.getCell('d').numFmt = 'dd.mm.yyyy'; row.getCell('t').numFmt = '#,##0.00'; row.getCell('tl').numFmt = TRY; }
+  w.addRow([]);
+  w.addRow({p:'İade, kişinin payından ve toplamdan düştü. Parayı ödeyen aldıysa kişi o kadar ödemiş sayılır; kendisi aldıysa borcu değişmez.'}).font = {italic:true, color:{argb:'FF5B6A74'}};
 }
 // Excel'de "İptal edilenler" sayfası: tutar (hesaba girmedi), iptal tarihi, yerine geçen, fark (TL, girildiği günün kuruyla).
 function xlsxCancels(wb, head, TRY, EUR, L, me = null){
@@ -11663,7 +11832,7 @@ function albGuides(){ return Object.entries(S.trip.guide || {}).filter(([, g]) =
 const albSlug = s => String(s || '').toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 const albTkName = s => String(s || '').replace(/\s*(giriş\s*)?(bileti?|biletleri|ticket[s]?|entrance|entry)\s*$/i, '').trim() || String(s || '');
 function albDays(){
-  const P = tripPlan(true), guides = albGuides(), exps = VE().filter(e => e.kind === 'expense' && phaseOf(e, S) !== 'pre');
+  const P = tripPlan(true), guides = albGuides(), exps = VE().filter(e => e.kind === 'expense' && !e.iade && phaseOf(e, S) !== 'pre');
   let ds = [];
   if (S.trip.start && S.trip.end && S.trip.end >= S.trip.start){ for (let d = S.trip.start, k = 0; d <= S.trip.end && k < 60; d = isoAdd(d, 1), k++) ds.push(d); }
   else ds = [...new Set([...exps.map(e => isoDay(e.at)), ...guides.flatMap(([, g]) => g.days.map(x => x.d))])].filter(Boolean).sort();
@@ -11829,7 +11998,7 @@ function drawStamp(x, cx, cy, r, top, bottom, col, rot){
 // Biz: herkese kayıtlardan çıkan olumlu bir ünvan (her ünvan bir kişiye, en yüksek değere); kalanlar "Yol arkadaşımız". 2026-11-29 (kullanıcı:
 // "albümde para olmasın"): kimin ödediğinden ya da tutardan değil, kimin kaydettiğinden (e.by) ve ödeme sözü geçmeden.
 function albTitles(){
-  const ppl = S.people.filter(p => !p.left), ids = new Set(ppl.map(p => p.id)), ex = VE().filter(e => e.kind === 'expense');
+  const ppl = S.people.filter(p => !p.left), ids = new Set(ppl.map(p => p.id)), ex = VE().filter(e => e.kind === 'expense' && !e.iade);
   const cnt = f => { const o = {}; ex.filter(e => e.by && f(e)).forEach(e => o[e.by] = (o[e.by] || 0) + 1); return o; };
   const T = [['☕', 'Kahve molalarının sahibi', cnt(e => /kahve|coffee|caf[eé]|espresso|cappuccino|latte/i.test(e.desc || ''))], ['🍽️', 'Sofranın ustası', cnt(e => e.cat === 'yeme')],
     ['🧭', 'Yolların kaptanı', cnt(e => e.cat === 'ulasim' || e.cat === 'ucak')], ['🎟️', 'Biletlerin ustası', cnt(e => e.cat === 'aktivite')], ['🏠', 'Evimizi bulan', cnt(e => e.cat === 'konaklama')],
@@ -12366,8 +12535,9 @@ function swipeDelete(id){
     const i = S.entries.indexOf(e); if (i < 0) return;
     const what = e.kind === 'expense' || e.kind === 'iptal' ? e.desc : 'kayıt';
     softDelete(e.kind === 'expense' || e.kind === 'iptal' ? e.desc : 'Kayıt',
-      () => { S.entries.splice(S.entries.indexOf(e), 1); logEvent(`sildi: ${what} · ${money(e.amount, e.cur)}`); },
-      () => { if (!S.entries.some(x => x.id === e.id)) S.entries.splice(Math.min(i, S.entries.length), 0, e); logEvent(`geri getirdi: ${what}`); },
+      // Asıl harcama silinince ona bağlı iadeler de gider; geri alınınca onlar da gelir (2026-11-29).
+      () => { const R = S.entries.filter(x => x.iade && x.iade.of === e.id); e._iade = R; S.entries = S.entries.filter(x => x !== e && !R.includes(x)); logEvent(`sildi: ${what} · ${money(e.amount, e.cur)}`); },
+      () => { if (!S.entries.some(x => x.id === e.id)) S.entries.splice(Math.min(i, S.entries.length), 0, e); (e._iade || []).forEach(r => { if (!S.entries.some(x => x.id === r.id)) S.entries.push(r); }); delete e._iade; logEvent(`geri getirdi: ${what}`); },
       () => setPhoto(e.id, null));
   });
 }
@@ -12509,6 +12679,7 @@ document.addEventListener('click', ev => {
     if (was === myUid){ try { localStorage.removeItem(meKey(S.tid)); } catch(_) {} render(); openSheet({mode:'who'}); return; }
     render(); toast(`${p.name} serbest; o telefon açılınca kim olduğu yeniden sorulacak.`); return;
   }
+  if (d.iadep){ if (isRO()) return; const o = S.entries.find(x => x.id === d.iadep); if (o) startRefund(o, null, d.iwho); return; }
   if (d.edit){
     const e = S.entries.find(x => x.id === d.edit); if (!e) return;
     if (e.kind === 'iptal'){ openSheet({mode:'iptal', id:e.id}); return; }
@@ -12528,6 +12699,8 @@ document.addEventListener('click', ev => {
     if (d.settle){ form.settleTL = d.settle === '1'; if (form.settleTL && form.paidBy === 'kasa') form.paidBy = S.me; drawSheetKeep(); return; }
     if (d.cat){ form.cat = d.cat; form.catManual = true; form.showCat = false; drawSheetKeep(); return; }
     if (d.rep){ form.rep = form.rep === d.rep ? null : d.rep; form.repNo = false; drawRep(); return; }
+    if (form.mode === 'iade' && d.iwho && !d.iadep){ form.who = d.iwho; form.amount = nf.format(refundRoom(S, form.of, d.iwho, form.id)); if (form.to !== (S.entries.find(x => x.id === form.of) || {}).paidBy) form.to = (S.entries.find(x => x.id === form.of) || {}).paidBy; drawSheetKeep(); return; }
+    if (form.mode === 'iade' && d.ito){ form.to = d.ito; drawSheetKeep(); return; }
     if (d.payer){ form.paidBy = d.payer; form.showPayer = false; drawSheetKeep(); return; }
     if (d.all){
       const live = S.people.filter(p => !p.left).map(p => p.id);
@@ -12629,6 +12802,7 @@ document.addEventListener('click', ev => {
       if (form && form.id === n.id) drawRep(); else render();
       toast(`🔁 ${n.desc}, iptal edilen ${o.desc} yerine sayıldı. Hesap'ta ne değiştiği buna göre.`, {ms:6000});
       if (bkKind(o) === 'stay') gHomeSync(o, n); break; }
+    case 'iadeadd': { const o = form && S.entries.find(x => x.id === form.id); if (o) startRefund(o); break; }
     case 'repunlink': { const e = form && S.entries.find(x => x.id === form.id), w = wasOf(e); if (!e || !w) break;
       delete e.yerine; if (w.iptal) delete w.iptal.yerine; logEvent(`bağı kaldırdı: ${e.desc} artık ${w.desc} yerine değil`); save(); drawRep();
       toast(`${e.desc} artık ${w.desc} yerine sayılmıyor.`); break; }
@@ -12682,7 +12856,7 @@ document.addEventListener('click', ev => {
       if (!confirmDel){ confirmDel = true; drawSheetKeep(); break; }
       setPhoto(form.id, null);
       { const g = S.entries.find(x => x.id === form.id); logEvent(`sildi: ${g.kind === 'expense' || g.kind === 'iptal' ? g.desc : 'kayıt'} · ${money(g.amount, g.cur)}`); }
-      S.entries = S.entries.filter(x => x.id !== form.id); closeSheet(); render(); toast('Silindi'); break;
+      S.entries = S.entries.filter(x => x.id !== form.id && !(x.iade && x.iade.of === form.id)); closeSheet(); render(); toast('Silindi'); break;
     case 'paid': {
       // Yeni kuralda ödeme, bugünkü kurla kaydedilir ve kapattığı parçaları saklar; eski kurala göre ödemede hesaplaşma kuru kalır.
       const p = planAt(d.i), t = totalPlan();
@@ -12747,6 +12921,7 @@ document.addEventListener('input', ev => {
   if (el.id === 'gWho' || el.id === 'gWhat' || el.id === 'gEst'){ giftDraft[{gWho:'who', gWhat:'what', gEst:'est'}[el.id]] = el.value; return; }
   if (form){
     if (el.id === 'fRate'){ const r = parseAmt(el.value); if (r > 0) form.rate = r; const c = document.getElementById('fConv'); if (c) c.textContent = convNote(); return; }
+    if (el.id === 'fIAmt'){ form.amount = el.value; const x = document.getElementById('fIFx'); if (x) x.textContent = iadeFx(form); return; }
     if (el.id === 'fAmt'){ form.amount = el.value; form.autoAmt = false; const c = document.getElementById('fConv'); if (c) c.textContent = convNote(); const e = document.getElementById('fEach'); if (e) e.textContent = eachNote(); const pl = document.getElementById('fPpl'); if (pl) pl.innerHTML = pplHtml(); return; }
     if (el.id === 'fDesc'){
       form.desc = el.value;
