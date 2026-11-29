@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>window.HEYBE_VER = '20261128170705';</script>
-<script src="heybe-web.js?v=20261128170705"></script>
+<script>window.HEYBE_VER = '20261129161201';</script>
+<script src="heybe-web.js?v=20261129161201"></script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -204,18 +204,27 @@ body.ro .wbtn.tbtn{pointer-events:auto}
 .row.trf .ic{background:var(--accent-soft)}
 .row.big .amt b{color:var(--neg)}
 .row.big{box-shadow:inset 3px 0 0 color-mix(in srgb,var(--neg) 70%,transparent)}
-/* 🐦 Leyo hatırlatıyor (2026-11-28): Özet'te gezi kartının altında */
-.remind{gap:6px;border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent)}
-.rem-say{display:flex;align-items:center;gap:10px}
-.rem-say .leyo{width:70px;height:auto;flex:none}
-.rem-bub{position:relative;flex:1;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));font-size:.9rem;font-weight:600;line-height:1.35}
-.rem-bub::before{content:'';position:absolute;left:-7px;top:50%;margin-top:-7px;border:7px solid transparent;border-left:0;border-right-color:color-mix(in srgb,var(--accent) 12%,var(--surface))}
-.rem-bub small{display:block;color:var(--accent-text);font-weight:800;font-size:.72rem;margin-bottom:2px}
-.rem-row{display:flex;align-items:flex-start;gap:8px;padding-top:8px;border-top:1px solid var(--line)}
+/* 🐦 hatırlatma şeridi (2026-11-28, sade): gezi kartının altında tek satır, kayar; dokununca açılır */
+.rems{margin:-4px 0 12px;background:var(--surface);border-radius:var(--r);box-shadow:var(--card-shadow);border:1.5px solid color-mix(in srgb,var(--accent) 35%,transparent);overflow:hidden}
+.rems.urg{border-color:color-mix(in srgb,var(--neg) 55%,transparent)}
+.rem-bar{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;touch-action:pan-y}
+.rem-bell{font-size:1.05rem;flex:none}
+.rem-vp{position:relative;flex:1;min-width:0;height:2.5rem;overflow:hidden}
+.rem-it{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;transform:translateX(100%);opacity:0;transition:transform .45s ease,opacity .45s ease}
+.rem-it.on{transform:none;opacity:1}
+.rem-it .rem-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rem-w{font-size:.7rem;font-weight:800;color:var(--accent-text);text-transform:uppercase;letter-spacing:.04em}
+.rem-t{font-weight:700;font-size:.95rem}
+.rem-pl{width:9px;height:9px;border-radius:50%;background:var(--neg);flex:none;animation:remPulse 1.4s ease-in-out infinite}
+@keyframes remPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.8)}}
+.rem-dots{display:flex;gap:4px;flex:none}.rem-dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}.rem-dots i.on{background:var(--accent-text)}
+.rem-chev{color:var(--muted);flex:none;font-size:.9rem}
+.rem-list{border-top:1px solid var(--line);padding:2px 12px 8px}
+.rem-row{display:flex;align-items:flex-start;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}.rem-row:last-child{border-bottom:0}
+.rem-row.urg .rem-w{color:var(--neg)}
 .rem-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
-.rem-w{font-size:.72rem;font-weight:800;color:var(--accent-text);text-transform:uppercase;letter-spacing:.04em}
-.rem-t{font-weight:700}
 .rem-s{font-size:.82rem;color:var(--muted);line-height:1.35}
+@media (prefers-reduced-motion: reduce){.rem-it{transition:none}.rem-pl{animation:none}}
 /* 🔁 ev değişti: hesabın nasıl değişti (2026-11-28) */
 .chgcard{display:flex;flex-direction:column;gap:8px;border:1.5px solid var(--accent)}
 .chgcard h2{margin:0;font-size:1.02rem}
@@ -1712,36 +1721,82 @@ function cancelUndo(st, id){
 // başka bilinen bir şehirse ya da tarihler çakışmıyorsa aday değil. Yolculuk: aynı güzergâh +2, aynı kalkış günü +1; ikisi de
 // tutmuyorsa aday değil. Bilet: aynı gün +2; tarih yoksa adlarında ortak kelime olmalı. 2 ve üstü kendiliğinden bağlanır (best);
 // daha azı formda "… yerine mi?" diye sorulur (maybe). K.city(e): evin şehri; K.cities: seyahatin bilinen şehirleri (küçük harf).
+const cmLow = s => String(s || '').toLocaleLowerCase('tr'), cmDay = w => String(w || '').slice(0, 10);
+const cmWords = s => cmLow(s).split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2);
+const cmShare = (a, b) => { const B = new Set(cmWords(b)); return cmWords(a).some(w => B.has(w)); };
+// İptal edilen e ile kayıt n'nin puanı (kurallar yukarıda); aday değilse −1.
+function cancelScore(e, n, K){
+  const k = K.kind(n); if (!k || K.kind(e) !== k) return -1;
+  if (k === 'stay'){
+    const c = cmLow(K.city(e)), cn = cmLow(K.city(n)), dated = e.when && e.until && n.when && n.until;
+    const city = !!c && cmLow(`${n.desc || ''} ${n.dest || ''} ${n.city || ''}`).includes(c), lap = !!dated && cmDay(n.when) < cmDay(e.until) && cmDay(e.when) < cmDay(n.until);
+    if (!city && ((cn && c && cn !== c && K.cities.has(cn)) || (dated && !lap))) return -1;
+    return (city ? 2 : 0) + (lap ? 2 : 0);
+  }
+  if (k === 'trip'){
+    const route = e.from && e.to && n.from && n.to, same = !!route && cmShare(e.from, n.from) && cmShare(e.to, n.to), day = !!(e.when && n.when) && cmDay(e.when) === cmDay(n.when);
+    if ((route && !same && !day) || (!route && e.when && n.when && !day)) return -1;
+    return (same ? 2 : 0) + (day ? 1 : 0);
+  }
+  const day = !!(e.when && n.when) && cmDay(e.when) === cmDay(n.when);
+  if (e.when && n.when ? !day : !cmShare(e.desc, n.desc)) return -1;
+  return day ? 2 : 0;
+}
 function cancelMatch(st, n, K){
-  const k = K.kind(n), out = {best:null, maybe:[]}; if (!k) return out;
-  const low = s => String(s || '').toLocaleLowerCase('tr'), d0 = w => String(w || '').slice(0, 10);
-  const words = s => low(s).split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2);
-  const share = (a, b) => { const B = new Set(words(b)); return words(a).some(w => B.has(w)); };
+  const out = {best:null, maybe:[]}; if (!K.kind(n)) return out;
   const live = id => st.entries.some(x => x.id === id && x.kind === 'expense');
   const rows = [];
   for (const e of st.entries){
-    if (e.kind !== 'iptal' || e.id === n.id || K.kind(e) !== k) continue;
+    if (e.kind !== 'iptal' || e.id === n.id) continue;
     if (e.iptal && e.iptal.yerine && e.iptal.yerine !== n.id && live(e.iptal.yerine)) continue;
-    let s;
-    if (k === 'stay'){
-      const c = low(K.city(e)), cn = low(K.city(n)), dated = e.when && e.until && n.when && n.until;
-      const city = !!c && low(`${n.desc || ''} ${n.dest || ''} ${n.city || ''}`).includes(c), lap = !!dated && d0(n.when) < d0(e.until) && d0(e.when) < d0(n.until);
-      if (!city && ((cn && c && cn !== c && K.cities.has(cn)) || (dated && !lap))) continue;
-      s = (city ? 2 : 0) + (lap ? 2 : 0);
-    } else if (k === 'trip'){
-      const route = e.from && e.to && n.from && n.to, same = !!route && share(e.from, n.from) && share(e.to, n.to), day = !!(e.when && n.when) && d0(e.when) === d0(n.when);
-      if ((route && !same && !day) || (!route && e.when && n.when && !day)) continue;
-      s = (same ? 2 : 0) + (day ? 1 : 0);
-    } else {
-      const day = !!(e.when && n.when) && d0(e.when) === d0(n.when);
-      if (e.when && n.when ? !day : !share(e.desc, n.desc)) continue;
-      s = day ? 2 : 0;
-    }
-    rows.push({e, s});
+    const s = cancelScore(e, n, K); if (s >= 0) rows.push({e, s});
   }
   rows.sort((a, b) => b.s - a.s || ((b.e.iptal || {}).at || 0) - ((a.e.iptal || {}).at || 0));
   if (rows.length && rows[0].s >= 2) out.best = rows[0].e; else out.maybe = rows.map(r => r.e);
   return out;
+}
+// Sonradan iptal (2026-11-29, kullanıcı: "önce Sevilla'daki yeni evi ekledim, ardından eski evi sildim"): yerine gelen kayıt iptalden
+// önce eklenmiş olabilir. İptal edilen c için canlı, aynı türden ve başka bir iptalin yerine sayılmamış kayıtlar aynı puanla
+// (cancelScore) bakılır. Zaten var olan bir kayıt (aynı şehirde art arda iki ev, aynı gün iki bilet) yanlışlıkla "yerine" sayılmasın
+// diye kendiliğinden bağlama daha sıkı: ev aynı şehir ve çakışan geceler (4), yolculuk aynı güzergâh ve gün (3), bilet aynı gün ve
+// adlarında ortak kelime; böyle tek aday olmalı (best). Puanı 2 ve üstü öteki adaylar iptal sayfasında "Yerine bu mu?" diye sorulur.
+function cancelMatchRev(st, c, K){
+  const out = {best:null, maybe:[]}, k = c && c.kind === 'iptal' && K.kind(c); if (!k) return out;
+  if (c.iptal && c.iptal.yerine && st.entries.some(x => x.id === c.iptal.yerine && x.kind === 'expense')) return out;
+  const taken = id => st.entries.some(x => x.id === id && x.kind === 'iptal');
+  const rows = [];
+  for (const n of st.entries){
+    if (n.kind !== 'expense' || n.id === c.id || (n.yerine && n.yerine !== c.id && taken(n.yerine))) continue;
+    const s = cancelScore(c, n, K); if (s >= 2) rows.push({n, s});
+  }
+  rows.sort((a, b) => b.s - a.s);
+  const strong = rows.filter(r => k === 'stay' ? r.s >= 4 : k === 'trip' ? r.s >= 3 : cmShare(c.desc, r.n.desc));
+  if (strong.length === 1) out.best = strong[0].n;
+  out.maybe = rows.map(r => r.n).filter(n => n !== out.best);
+  return out;
+}
+// 🏠 Adres araması için adaylar (2026-11-29, kullanıcı: "Airbnb'den evin adresini girmiştim, ev konumu alınamıyor dedi"):
+// rezervasyon siteleri adresi telefonun dilinde verir ("Plaza del Duque de Veragua, 4, Sevilla, Endülüs 41002, İspanya");
+// OpenStreetMap Türkçe bölge ve ülke adlarıyla da, kayıttaki küçük ad farkıyla da (OSM'de "Plaza Duque de Veragua") bulamıyor.
+// Sırayla: adresin kendisi (şehir yoksa eklenir) → şehre kadarki kısım + posta kodu (bölge ve ülke atılır) → sokak türünden sonraki
+// "del / de la / di…" atılmış → kapı numarasız → sokak türü de atılmış. c: şehir. Aynı olanlar bir kez.
+function addrCands(addr, c){
+  const A = String(addr || '').replace(/\s+/g, ' ').trim(), C = String(c || '').trim(); if (!A) return [];
+  const cl = cmLow(C), parts = A.split(/\s*,\s*/).filter(Boolean), PC = /\b\d{4,5}(?:-\d{3})?\b/;
+  const isNum = p => /^(\d{1,4}\s?[a-z]?|s\/n|n[º°o]?\.?\s*\d{1,4})$/i.test(p);
+  const ci = cl ? parts.findIndex((p, i) => i > 0 && cmLow(p).includes(cl)) : -1;
+  const pcm = parts.slice(1).map(p => p.match(PC)).find(Boolean), pc = pcm ? pcm[0] : '';
+  const head = ci > 0 ? parts.slice(0, ci) : [parts[0], ...(parts[1] && isNum(parts[1]) ? [parts[1]] : [])];
+  // Kapı numarası ayrı parçada ("…, 4, Sevilla") ya da sokağın sonunda ("Calle Feria 10").
+  const s0 = head.find(p => !isNum(p)) || head[0], tn = s0.match(/^(.*\S)\s+(\d{1,4}\s?[a-z]?)$/i);
+  const street = tn ? tn[1] : s0, num = head.find(isNum) || (tn ? tn[2] : '');
+  const TYPE = /^(calle|c\/|plaza|pza\.?|pl\.|avenida|avda\.?|av\.|paseo|ronda|carrer|pla[çc]a|passeig|via|viale|piazza|piazzale|corso|largo|vicolo|rua|pra[çc]a|travessa|rue|place|boulevard|avenue|quai|all[ée]e)\s+/i;
+  const ART = /^(de\s+la|de\s+las|de\s+los|del|de|di|della|delle|dei|degli|do|da|dos|das|des|du)\s+/i;
+  const m = street.match(TYPE), rest = m ? street.slice(m[0].length) : '', bare = rest.replace(ART, '');
+  const s3 = m && bare !== rest ? m[0] + bare : street;
+  const J = (...x) => x.filter(Boolean).join(', ');
+  const L = [cl && !cmLow(A).includes(cl) ? J(A, C) : A, J(...head, C, pc), J(s3, num, C, pc), J(street, C, pc), J(s3, C, pc), m ? J(bare, C, pc) : ''];
+  const seen = new Set(); return L.filter(q => q && !seen.has(cmLow(q)) && seen.add(cmLow(q)));
 }
 // "Ev değişmeseydi" (2026-11-28, kullanıcı: "eski ev çıkıp daha ucuz ev gelince birinin +10 bin alacağının neden değiştiği hesaplaşmada
 // kolayca anlaşılsın"): iptal edilen kayıtlar yeniden harcama sayılır, yerlerine gelenler (e.yerine → iptal edilen) yok sayılır; aradaki
@@ -3761,7 +3816,8 @@ function iptalBody(f){
     <p class="ipt-st">🚫 İptal edildi${e.iptal && e.iptal.at ? ' · ' + dShort(e.iptal.at) : ''}${by ? ' · ' + nm(by) : ''}</p>
     <p class="note">Hiçbir hesaba girmiyor: toplamdan, bütçeden ve hesaplaşmadan düştü, para geri gelmiş sayılır. Seyahat planında da yok.</p>
     ${y ? `<button type="button" class="mrow" data-edit="${y.id}"><span>🔁 Yerine: ${esc(y.desc)}<small>${y.when ? esc(bkLine(y)) : 'yeni kayıt'}</small></span><span class="num">${money(y.amount, y.cur)} ›</span></button>`
-      : `<p class="note">${bkKind(e) === 'stay' ? 'Yeni evi' : 'Yenisini'} <b>+ Harcama</b> ile eklersen, iptal edilenin yerine geldiğini kendim anlarım.</p>`}
+      : (C => C.length && !isRO() ? `<div class="repq"><span class="note">Yerine eklediğin bu mu? Dokununca bağlanır; Hesap'ta ne değiştiği bu ikisine göre anlatılır${bkKind(e) === 'stay' ? ', gezi planındaki ev de yenisine taşınır' : ''}.</span><div class="chips">${C.map(n => chip(`🔁 ${esc(n.desc)}${n.when ? ' · ' + esc(bkLine(n)) : ''}`, false, `data-act="replink" data-rid="${n.id}"`)).join('')}</div></div>`
+        : `<p class="note">${bkKind(e) === 'stay' ? 'Yeni evi' : 'Yenisini'} <b>+ Harcama</b> ile eklersen, iptal edilenin yerine geldiğini kendim anlarım.</p>`)((m => [m.best, ...m.maybe].filter(Boolean).slice(0, 3))(cancelMatchRev(S, e, repK())))}
     ${isRO() ? '' : `<button type="button" class="btn block" data-act="uncancel">↩ İptali geri al</button>`}</div>`;
 }
 // Geziye katılmayan kişinin ekranlarında üstte kısa not (2026-11-28).
@@ -3993,11 +4049,17 @@ function drawBk(){ const el = document.getElementById('fBk'); if (el) el.innerHT
 // anlasın"): yeni kayıtta iptal edilmiş bir rezervasyonun yerine mi diye bakılır (cancelMatch). Güçlü eşleşmede kendiliğinden (kısa
 // not, "Değil" ile vazgeçilir), zayıfta tek dokunuşla ("… yerine mi?"). Kaydedince bağlanır; boş tarihler iptal edilenden gelir.
 const repKind = e => { const k = bkKind(e); return k === 'stay' || k === 'trip' ? k : e.when || e.cat === 'aktivite' ? 'event' : null; };
+const repK = () => ({kind:repKind, city:stayCity, cities:new Set([...S.entries.filter(e => (e.kind === 'expense' || e.kind === 'iptal') && bkKind(e) === 'stay').map(stayCity), ...Object.keys(S.trip.guide || {})].filter(Boolean).map(c => c.toLocaleLowerCase('tr')))});
 function repMatch(f){
   if (!f || f.mode !== 'expense' || f.id || !S.entries.some(e => e.kind === 'iptal')) return null;
-  const cities = new Set([...S.entries.filter(e => (e.kind === 'expense' || e.kind === 'iptal') && bkKind(e) === 'stay').map(stayCity), ...Object.keys(S.trip.guide || {})].filter(Boolean).map(c => c.toLocaleLowerCase('tr')));
-  const m = cancelMatch(S, {id:f.newId || '', kind:'expense', desc:f.desc, cat:f.cat, dest:f.dest, when:f.when, until:f.until, from:f.from, to:f.to}, {kind:repKind, city:stayCity, cities});
+  const m = cancelMatch(S, {id:f.newId || '', kind:'expense', desc:f.desc, cat:f.cat, dest:f.dest, when:f.when, until:f.until, from:f.from, to:f.to}, repK());
   return m.best || m.maybe.length ? m : null;
+}
+// Sonradan iptalde bağlama (iptal sayfasındaki "Yerine bu mu?" ve kendiliğinden bağlama): iki yön, boş tarih/şehir doldurulmaz
+// (yeni kayıt zaten kendi bilgileriyle girildi). Evse rehberdeki (ya da ② Rota taslağındaki) ev yenisine taşınır.
+function repLinkRev(o, n){
+  if (!o || !n || o.kind !== 'iptal' || n.kind !== 'expense') return false;
+  n.yerine = o.id; o.iptal = {...(o.iptal || {}), yerine:n.id}; return true;
 }
 const repPick = f => { const m = repMatch(f); if (!m) return null; const id = f.rep || (!f.repNo && m.best ? m.best.id : null); return id ? S.entries.find(e => e.id === id && e.kind === 'iptal') || null : null; };
 function repHtml(){
@@ -6073,11 +6135,7 @@ async function guideVerify(c){
   const f = form; if (f) { f.gverify = c; drawSheetKeep(); }
   // Ev: sokak adresi OpenStreetMap'te modelin tahmininden daha doğru bulunur.
   if (g.home && g.home.addr && !g.home.ok){
-    try {
-      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(g.home.addr)}`).then(r => r.json());
-      if (r && r[0]){ g.home.lat = +r[0].lat; g.home.lon = +r[0].lon; g.home.ok = 1; }
-    } catch(_) {}
-    await new Promise(r => setTimeout(r, 1100));
+    try { const p = await gGeoAddr(g.home.addr, c); if (p){ g.home.lat = p.lat; g.home.lon = p.lon; g.home.ok = 1; } } catch(_) {}
   }
   for (const it of items){
     // Cadde konumu OSM aramasıyla değiştirilmez (uzun caddenin tek noktası rotadan km'lerce uzak çıkabiliyor); çizgisi ayrıca alınır.
@@ -6114,14 +6172,16 @@ function gStayTxt(c){
 // günlerin sırası yeni eve göre yeniden kurulur. Evin yakınındaki bavul emanetçisi Google'dan bir kez yenilenir (tek istek). Yeni
 // evin adresi yoksa ev eski yerinde kalır; adres eklenince (düzenleyince) taşınır.
 async function gHomeSync(o, n){
-  const c = n && (stayCity(n) || (o && stayCity(o))), g = c && (S.trip.guide || {})[c]; if (!g || !Array.isArray(g.days)) return;
+  const c = n && (stayCity(n) || (o && stayCity(o))), g = c && (S.trip.guide || {})[c];
+  if (c && !(g && Array.isArray(g.days))){ const T = (S.trip.gtrial || {})[c]; if (T && T.skelG) gTrialRehome(c); return; }
+  if (!g || !Array.isArray(g.days)) return;
   const stays = S.entries.filter(e => e.kind === 'expense' && bkKind(e) === 'stay' && stayCity(e) === c);
   const was = o && g.home && String(g.home.addr || '').trim() === String(o.dest || o.desc || '').trim();
   if (!was && stays.length > 1) return;
   const addr = String(n.dest || '').trim();
   if (!addr){ toast(`🏠 ${c} rehberinde ev şimdilik eski yerinde: yeni evin adresini eklersen (rezervasyon fotoğrafından ya da elle) oraya taşırım.`, {ms:6000}); return; }
   let p = null;
-  try { const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(addr)}`).then(r => r.json()); if (r && r[0] && +r[0].lat) p = {lat:+r[0].lat, lon:+r[0].lon}; } catch(_) {}
+  try { const q = await gGeoAddr(addr, c); if (q) p = {lat:q.lat, lon:q.lon}; } catch(_) {}
   const g2 = (S.trip.guide || {})[c]; if (!g2 || !Array.isArray(g2.days)) return;
   gSnap(c);
   // Çıkan ev satırları: eskisinin ve yenisinin (yenisi aşağıda kendi saatleriyle yeniden girer) ve iptal edilen evlerin giriş/çıkışı;
@@ -6137,6 +6197,32 @@ async function gHomeSync(o, n){
   save(); render(); if (form && form.mode === 'guide') drawSheetKeep();
   toast(p ? `🏠 ${c} rehberinde ev yeni adrese taşındı; günlerin sırası yeni eve göre kuruldu.` : `🏠 ${c} rehberinde yeni evin konumu bulunamadı; ev eski yerinde. Adresi kontrol et.`, {ms:6000});
   if (p) gHomeLuggage(c);
+}
+// Rehberi olmayan, yalnız ② Rota taslağı olan şehirde ev değişti (2026-11-29, kullanıcı: "Sevilla'da yeni evi ekledim, eskisini sildim;
+// gezi planı eski evin konumuna göreydi, yeni evin konumunu almasını bekledim"): iskelet (ev, giriş-çıkış, biletler) seyahat planından
+// yeniden kurulur ve rota yeni eve göre hesaplanır; yerler gününde kalır, taşıdıkların, çıkardıkların ve gün ayarların aynen
+// (② Rota'da ↩ Geri al bir öncekine döner).
+async function gTrialRehome(c){
+  if (gTrialBusy) return; gTrialBusy = c;
+  let sk = null; try { sk = await gTrialSkeleton(c); } catch(_) {} finally { gTrialBusy = null; }
+  if (!sk) return toast(gHomeMiss(c), {ms:8000});
+  const r = gTrialRun(c, {g:sk}); if (!r) return;
+  render(); if (form && form.mode === 'guide') drawSheetKeep();
+  toast(`🏠 ${c}: ev yeni adrese taşındı, rota yeni eve göre kuruldu. Beğenmezsen Gezi › ② Rota'da ↩ Geri al.`, {ms:7000});
+}
+// Evin konumu bulunamayınca ne yapılacağı: adres yoksa yazılsın, varsa sade yazılsın (adres arama addrCands'teki adayları dener).
+function gHomeMiss(c){
+  const st = S.entries.filter(e => e.kind === 'expense' && bkKind(e) === 'stay' && stayCity(e) === c && !e.priv).sort((a, b) => String(a.when || '').localeCompare(String(b.when || '')))[0];
+  const a = st && String(st.dest || '').trim();
+  return a ? `🏠 ${c}: evin adresi haritada bulunamadı (${a}). Seyahat planında adresi sokak, numara ve şehirle sade yaz (ör. Calle Sierpes 4, Sevilla).`
+    : `🏠 ${c}: evin konumu için seyahat planında konaklamanın adresini (Gidilecek yer) yaz.`;
+}
+// İptal edilen ev rehberin (ya da ② Rota taslağının) eviyse ve şehirde tek ev kaldıysa o ev: rehberdeki ev ona taşınır (yerine diye
+// bağlanmasa da; 2026-11-29).
+function gHomeAlone(o){
+  const c = stayCity(o), g = c && (S.trip.guide || {})[c], T = c && !g && (S.trip.gtrial || {})[c], H = g ? g.home : T && T.skelG && T.skelG.home;
+  if (!H || String(H.addr || '').trim() !== String(o.dest || o.desc || '').trim()) return null;
+  const L = S.entries.filter(e => e.kind === 'expense' && bkKind(e) === 'stay' && stayCity(e) === c); return L.length === 1 ? L[0] : null;
 }
 // Evin yakınındaki bavul emanetçisi (ev değişince; tek Google isteği, gar yanındaki aynen kalır).
 async function gHomeLuggage(c){
@@ -6360,17 +6446,27 @@ async function gGeo(q){
   try { const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&q=' + encodeURIComponent(q)); if (!r.ok) return null;
     const j = await r.json(); G[k] = j[0] ? {lat:+(+j[0].lat).toFixed(6), lon:+(+j[0].lon).toFixed(6), cc:String((j[0].address || {}).country_code || '').toUpperCase()} : null; save(); return G[k]; } catch(_) { return null; }
 }
+// 🏠 Evin (ya da biletli yerin) adresi (2026-11-29): adaylar addrCands'ten sırayla (hesap çekirdeği; Türkçe bölge/ülke adı, "del" farkı,
+// kapı numarası). Adresin kendisi eskisi gibi doğrudan kabul edilir; sadeleştirilmiş adaylar şehrin 30 km'si içinde olmalı (aynı adlı
+// sokak başka şehirde çıkmasın). Her aday gGeo'dan (saklanır, saniyede bir istek).
+async function gGeoAddr(addr, c){
+  const L = addrCands(addr, c); if (!L.length) return null;
+  const p0 = await gGeo(L[0]); if (p0 || L.length < 2) return p0;
+  const C = c ? await gGeo(c) : null;
+  for (const q of L.slice(1)){ const p = await gGeo(q); if (p && (!C || gKm(C, p) < 30)) return p; }
+  return null;
+}
 // Rehberi olmayan şehrin iskeleti: seyahat planından ev, ev giriş/çıkışı, biletler, tren/uçak (gEnsureFixed, Google'sız); konumlar OSM'den.
 async function gTrialSkeleton(c){
   const days = cityDays(c), P = tripPlan(); if (!days.length) return null;
   const st = (days.find(x => x.st && stayCity(x.st) === c) || {}).st, addr = st && !st.priv ? (st.dest || st.desc || '') : '';
   const withCity = a => gKey(a).includes(gKey(c)) ? a : `${a}, ${c}`;
-  const hp = addr ? await gGeo(withCity(addr)) : null; if (!hp) return null;
+  const hp = addr ? await gGeoAddr(addr, c) : null; if (!hp) return null;
   const g = {home:{addr, lat:hp.lat, lon:hp.lon}, skeleton:true,
     days:days.map((x, i) => ({d:x.d, back:!(i === days.length - 1 && (String(x.city || '').includes('→') || x.d === P.z)), yol:!gWindow(c, x, P), items:[], food:[]}))};
   await gEnsureFixed(c, g, [], true);
   for (const it of g.days.flatMap(x => x.items).filter(it => !it.lat)){
-    let p = await gGeo(withCity(it.addr || it.name.replace(/\s*(giriş|çıkış)$/i, '')));
+    let p = it.addr ? await gGeoAddr(it.addr, c) : await gGeo(withCity(it.name.replace(/\s*(giriş|çıkış)$/i, '')));
     // Uçuş kaydının adı çoğu kez aranamaz ("Sevilla-Sabiha Gökçen(Dönüş Uçak Bileti)"): şehrin havalimanı (2026-11-19).
     if (!(p && gKm(hp, p) < 60) && /havaliman|airport|aeropuerto|u[çc]ak|flight/i.test(it.name)) p = await gGeo(`${c} airport`);
     else if (!(p && gKm(hp, p) < 60) && /tren|train|renfe|\bave\b|iryo|ouigo|trenitalia|italo|sncf|tgv|gar\b|estaci[oó]n|stazione/i.test(it.name)) p = await gGeo(`${c} railway station`);
@@ -6635,7 +6731,7 @@ async function guideTrial(c, walkOnly){
   try {
     // Rehber yoksa seyahat planından iskelet (ev, biletler, tren; konumlar OpenStreetMap'ten).
     if (!g){ step('🗺 Ev ve biletlerin konumu OpenStreetMap\'ten bulunuyor…'); g = await gTrialSkeleton(c);
-      if (!g) return toast('Evin konumu bulunamadı: seyahat planında konaklamanın adresini (Gidilecek yer) yaz.', {ms:7000}); }
+      if (!g) return toast(gHomeMiss(c), {ms:8000}); }
     const ctr = gPlanCenter(g);
     if (ctr && !((S.trip.wd || {})[c] || {}).yerler){ step('📚 Şehrin ünlü yerleri Wikidata\'dan alınıyor (şehir başına bir kez, yarım dakika sürebilir)…');
       const hg = g.home && g.home.addr ? (S.trip.geo || {})[gGeoKey(gKey(g.home.addr).includes(gKey(c)) ? g.home.addr : `${g.home.addr}, ${c}`)] : null, cc = (hg && hg.cc) || ((await gGeo(c)) || {}).cc || '';
@@ -7894,8 +7990,10 @@ function submit(){
     // Evin adresi değiştiyse (ör. yerine gelen eve sonradan adres eklendi) rehberdeki ev de taşınır.
     else if (old && bkKind(old) === 'stay' && f.dest && (old.dest || '') !== f.dest) setTimeout(() => gHomeSync(old, S.entries.find(x => x.id === id)), 0);
     // Yerine diye tanınmayan yeni ev: rehberin evi şehirdeki hiçbir eve uymuyorsa (eski ev iptal ya da silindi) ve şehrin tek eviyse taşınır.
+    // Rehberi olmayan şehirde ② Rota taslağının evi de aynı kuralla (2026-11-29).
     else if (!old && bkKind(f) === 'stay') setTimeout(() => { const n = S.entries.find(x => x.id === id), c = n && stayCity(n), g = c && (S.trip.guide || {})[c];
-      if (g && g.home && !S.entries.some(e => e.kind === 'expense' && e.id !== id && bkKind(e) === 'stay' && stayCity(e) === c && String(g.home.addr || '').trim() === String(e.dest || e.desc || '').trim())) gHomeSync(null, n); }, 0);
+      const T = c && !g && (S.trip.gtrial || {})[c], H = g ? g.home : T && T.skelG && T.skelG.home;
+      if (H && !S.entries.some(e => e.kind === 'expense' && e.id !== id && bkKind(e) === 'stay' && stayCity(e) === c && String(H.addr || '').trim() === String(e.dest || e.desc || '').trim())) gHomeSync(null, n); }, 0);
     S.lastCur = f.cur; flashId = id; closeSheet(); render();
     if (photoLost) return toast('Harcama kaydedildi ama telefonda yer kalmadığı için fiş fotoğrafı kaydedilemedi.');
     const after = budgetState();
@@ -9747,16 +9845,49 @@ function remindsNow(){
   }
   return remindCore(B, now, {start:S.trip.start, end:S.trip.end, route, bavul, airTip, tf, pays, miss, wx});
 }
+// Sade şerit (2026-11-28, kullanıcı: "daha sade ve kompakt; alttaki Leyo'ya gerek yok; uyarılar tıklanıp açılsın ya da birbirinin yerine
+// kaysın"): gezi kartının altında tek satır; hatırlatmalar sırayla kayar (remTick, 4 sn; "Hareketi azalt" açıksa kaymaz), noktalar
+// kaçıncısı olduğunu gösterir, parmakla kaydırılır (remSwipe). Dokununca hepsi ayrıntısıyla açılır (remOpen), açıkken kayma durur. 3 saatten
+// yakın olan (acil) kayma başında ve kırmızı nokta yanıp söner. Leyo yalnız gezi kartında.
+let remIdx = 0, remOpen = false, remList = [], remSwipeAt = 0;
+const remHead = r => `${r.when}${r.t ? ` · ${r.est ? '~' : ''}${r.t}` : ''}`;
+const remUrgent = r => { if (!r.t || r.when !== 'Bugün') return false; const [h, m] = r.t.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); const w = d - Date.now(); return w >= 0 && w <= 3 * 36e5; };
 function remindCard(){
-  const R = remindsNow(); if (!R.length) return '';
-  const r0 = R[0], head = r => `${r.when}${r.t ? ` · ${r.est ? '~' : ''}${r.t}` : ''}`;
-  const say = R.length === 1 ? `Unutma: ${head(r0)} · ${r0.title}` : `${R.length} hatırlatmam var. En yakını: ${head(r0)} · ${r0.title}`;
+  const R = remindsNow(); remList = R; if (!R.length){ remIdx = 0; return ''; }
+  R.forEach(r => { r.urgent = remUrgent(r); });
+  if (remIdx >= R.length) remIdx = 0;
+  const any = R.some(r => r.urgent);
+  const item = (r, k) => `<div class="rem-it${k === remIdx ? ' on' : ''}" data-ri="${k}"><span class="rem-w">${esc(remHead(r))}</span><span class="rem-t">${r.icon} ${esc(r.title)}</span></div>`;
   const row = r => { const e = r.id ? S.entries.find(x => x.id === r.id) : null, d = r.dir && e ? destOf(e) : null;
     const attr = r.k === 'eksik' && e ? `data-edit="${r.id}"` : r.tab ? `data-tab="${r.tab}"${r.tab === 'shop' ? ' data-sv="list"' : ''}` : r.act ? `data-act="${r.act}"` : '';
-    return `<div class="rem-row"><button type="button" class="rem-main" ${attr}><span class="rem-w">${esc(head(r))}</span><span class="rem-t">${r.icon} ${esc(r.title)}</span>${r.sub.map(x => `<span class="rem-s">${esc(x)}</span>`).join('')}</button>`
+    return `<div class="rem-row${r.urgent ? ' urg' : ''}"><button type="button" class="rem-main" ${attr}><span class="rem-w">${esc(remHead(r))}</span><span class="rem-t">${r.icon} ${esc(r.title)}</span>${r.sub.map(x => `<span class="rem-s">${esc(x)}</span>`).join('')}</button>`
       + (d ? `<a class="btn sm" href="${mapsDir(d.q)}" target="_blank" rel="noopener" aria-label="Yol tarifi: ${esc(d.label)}">🧭</a>` : '') + `</div>`; };
-  return `<section class="ozw remind"><div class="rem-say">${leyo(r0.ly || 'konusma', 'm', 'Leyo')}<div class="rem-bub"><small>🐦 Leyo hatırlatıyor</small><span>${esc(say)}</span></div></div>${R.map(row).join('')}</section>`;
+  return `<section class="rems${any ? ' urg' : ''}${remOpen ? ' open' : ''}" id="remStrip" aria-label="Hatırlatmalar">
+    <button type="button" class="rem-bar" data-act="remtoggle" aria-expanded="${remOpen}"><span class="rem-bell" aria-hidden="true">🔔</span>
+      <span class="rem-vp" aria-live="polite">${R.map(item).join('')}</span>
+      <span class="rem-pl" ${R[remIdx] && R[remIdx].urgent ? '' : 'hidden'} aria-hidden="true"></span>
+      ${R.length > 1 ? `<span class="rem-dots" aria-hidden="true">${R.map((_, k) => `<i${k === remIdx ? ' class="on"' : ''}></i>`).join('')}</span>` : ''}
+      <span class="rem-chev" aria-hidden="true">${remOpen ? '▴' : '▾'}</span></button>
+    ${remOpen ? `<div class="rem-list">${R.map(row).join('')}</div>` : ''}</section>`;
 }
+// Bir sonraki (dir 1) ya da önceki (−1) hatırlatmaya kayar; sayfa yeniden çizilmez, yalnız şeridin içi.
+function remGo(n, dir = 1){
+  const el = document.getElementById('remStrip'), L = remList; if (!el || L.length < 2) return;
+  const its = el.querySelectorAll('.rem-it'), j = ((n % L.length) + L.length) % L.length, a = its[remIdx], b = its[j]; if (!a || !b || j === remIdx) return;
+  b.style.transition = 'none'; b.style.transform = `translateX(${dir > 0 ? 100 : -100}%)`; b.style.opacity = '0'; void b.offsetWidth;
+  b.style.transition = ''; b.classList.add('on'); b.style.transform = ''; b.style.opacity = '';
+  a.classList.remove('on'); a.style.transform = `translateX(${dir > 0 ? -100 : 100}%)`; a.style.opacity = '0'; setTimeout(() => { a.style.transform = ''; a.style.opacity = ''; }, 500);
+  el.querySelectorAll('.rem-dots i').forEach((d, k) => d.classList.toggle('on', k === j));
+  const pl = el.querySelector('.rem-pl'); if (pl) pl.hidden = !(L[j] && L[j].urgent);
+  remIdx = j;
+}
+function remTick(){ if (document.hidden || remOpen || calm() || tab !== 'ozet') return; remGo(remIdx + 1, 1); }
+setInterval(remTick, 4000);
+// Parmakla kaydırma: sola bir sonraki, sağa bir önceki (dokunuş açmasın diye kısa süre tıklama yok sayılır).
+let remX = null;
+document.addEventListener('touchstart', ev => { const t = ev.target.closest && ev.target.closest('#remStrip .rem-bar'); remX = t ? ev.touches[0].clientX : null; }, {passive:true});
+document.addEventListener('touchend', ev => { if (remX == null) return; const dx = ev.changedTouches[0].clientX - remX; remX = null;
+  if (Math.abs(dx) > 35 && !remOpen){ remSwipeAt = Date.now(); remGo(remIdx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); } }, {passive:true});
 // 🌦 Yarının hava tahmini (Open-Meteo; ücretsiz, anahtarsız; giden yalnız şehrin konumu): bu telefonda saklanır, 3 saatte bir yenilenir;
 // alınamazsa (ör. claude.ai yapıtında izin yoksa) hatırlatma çıkmaz, yarım saat yeniden denenmez.
 const WXF_KEY = 'heybe-yarin-hava', wxfFail = {};
@@ -10313,7 +10444,7 @@ function removePerson(id, target){
 // Arşivlenen seyahat salt okunurdur: ekleme, düzenleme, silme ve ödeme kapalı; sadece görüntülenir.
 // Ayar seyahatle birlikte buluta gider, herkeste arşivde görünür. Seyahat sekmesinden geri açılabilir.
 const isRO = () => !!(S.trip && S.trip.closed);
-const RO_ACTS = new Set(['add', 'uncancel', 'pay', 'addshop', 'addgift', 'kasa', 'kasaempty', 'paid', 'editplan', 'saveplan', 'shoplimit', 'saveshoplimit',
+const RO_ACTS = new Set(['add', 'uncancel', 'replink', 'pay', 'addshop', 'addgift', 'kasa', 'kasaempty', 'paid', 'editplan', 'saveplan', 'shoplimit', 'saveshoplimit',
   'setmode', 'addperson', 'scan', 'plus', 'addline', 'rate', 'copyamt']);
 let confirmArc = false, tripMore = false;   // tripMore: Seyahat kartındaki ••• (arşivle, sil) açık mı
 
@@ -12177,11 +12308,19 @@ function cancelEntry(id){
   const e = S.entries.find(x => x.id === id); if (!e || e.kind !== 'expense') return;
   const snap = JSON.stringify(S.entries), stay = bkKind(e) === 'stay';
   cancelApply(S, id, uid, S.me);
-  logEvent(`iptal etti: ${e.desc} · ${money(e.amount, e.cur)}`);
+  // Yerine gelen önceden eklendiyse (2026-11-29, sonradan iptal): güçlü eşleşmede kendiliğinden bağlanır, zayıfta iptal sayfasında sorulur.
+  const m = cancelMatchRev(S, e, repK()), y = m.best && repLinkRev(e, m.best) ? m.best : null;
+  logEvent(`iptal etti: ${e.desc} · ${money(e.amount, e.cur)}${y ? ` (yerine ${y.desc})` : ''}`);
   swOpen = null; if (form) closeSheet(); render();
   finishGUndo();
-  gUndo = {tid:S.tid, timer:setTimeout(finishGUndo, 10000), restore:() => { S.entries = JSON.parse(snap); logEvent(`iptali geri aldı: ${e.desc}`); save(); }};
-  toast(`🚫 ${e.desc} iptal edildi; hesaptan düştü, listede gri kalır.${stay ? ' Yeni evi eklersen yerine geldiğini anlarım.' : ''}`, {act:'gundo', label:'Geri al', ms:10000});
+  // Rehberdeki ev, geri alma süresi bitince taşınır (geri alınırsa dokunulmaz): yerine gelen ya da şehirde kalan tek ev.
+  const home = stay ? (y && bkKind(y) === 'stay' ? y : gHomeAlone(e)) : null, hid = home && home.id;
+  gUndo = {tid:S.tid, timer:setTimeout(finishGUndo, 10000), restore:() => { S.entries = JSON.parse(snap); logEvent(`iptali geri aldı: ${e.desc}`); save(); },
+    expire:hid ? () => { const n = S.entries.find(x => x.id === hid && x.kind === 'expense'); if (n) gHomeSync(e, n); } : null};
+  const w = m.maybe[0];
+  const wn = x => `${x.desc}${x.when ? ` (${bkLine(x).replace(/^\S+\s/, '')})` : ''}`;
+  toast(y ? `🚫 ${e.desc} iptal edildi; yerine ${wn(y)} sayıldı.` : w ? `🚫 ${e.desc} iptal edildi. Yerine ${wn(w)} mi? Gri kayda dokunup bağlayabilirsin.`
+    : `🚫 ${e.desc} iptal edildi; hesaptan düştü, listede gri kalır.${stay ? ' Yeni evi eklersen yerine geldiğini anlarım.' : ''}`, {act:'gundo', label:'Geri al', ms:10000});
 }
 function showPhoto(src){
   const v = document.createElement('div'); v.className = 'viewer';
@@ -12409,6 +12548,12 @@ document.addEventListener('click', ev => {
     case 'uncancel': { const id = form && form.id, e = S.entries.find(x => x.id === id); if (!e) break;
       const y = repOf(e); cancelUndo(S, id); logEvent(`iptali geri aldı: ${e.desc}`); closeSheet(); flashId = id; render();
       toast(`↩ ${e.desc} yeniden hesapta.${y ? ` Yerine eklenen ${y.desc} de duruyor; gerekirse onu sil.` : ''}`, {ms:6000}); break; }
+    case 'replink': { const e = form && S.entries.find(x => x.id === form.id && x.kind === 'iptal'), n = S.entries.find(x => x.id === d.rid && x.kind === 'expense');
+      if (!e || !n || !repLinkRev(e, n)) break;
+      logEvent(`bağladı: ${n.desc}, iptal edilen ${e.desc} yerine`); closeSheet(); flashId = n.id; render();
+      toast(`🔁 ${n.desc}, iptal edilen ${e.desc} yerine sayıldı. Hesap'ta ne değiştiği buna göre.`, {ms:6000});
+      if (bkKind(e) === 'stay') gHomeSync(e, n); break; }
+    case 'remtoggle': if (Date.now() - remSwipeAt < 500) break; remOpen = !remOpen; render(); break;
     case 'gundo':
       if (gUndo && gUndo.tid === S.tid){ const r = gUndo.restore; clearTimeout(gUndo.timer); gUndo = null; r(); render(); toast('Geri alındı'); }
       break;
