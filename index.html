@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>window.HEYBE_VER = '20261129161201';</script>
-<script src="heybe-web.js?v=20261129161201"></script>
+<script>window.HEYBE_VER = '20261129163415';</script>
+<script src="heybe-web.js?v=20261129163415"></script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1098,6 +1098,9 @@ body.ro #view .card :is(input, select):not(#tMe), body.ro .pcard input, body.ro 
 .btn .leyo{margin:-8px 2px -8px -6px}
 .toast{display:flex;align-items:center;gap:8px}
 .toast>.leyo{margin:-6px 0}
+.toast.two{flex-wrap:wrap;justify-content:center;width:min(440px,calc(100% - 32px))}
+.toast.two .tbtns{flex-basis:100%;display:flex;justify-content:center;gap:18px;margin-top:2px}
+.toast.two .tbtns button{margin-left:0;padding:6px 4px}
 .st-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
 /* 🌟 Sahne Hâkimiyeti: Seyahat Hikâyesi gökyüzü/uçuş sahnesi, 3D Pop-Out kart, tam ekran kutlama ve fiş tarama odak kartı */
 .story{overflow:visible;margin-top:16px}
@@ -1774,6 +1777,20 @@ function cancelMatchRev(st, c, K){
   if (strong.length === 1) out.best = strong[0].n;
   out.maybe = rows.map(r => r.n).filter(n => n !== out.best);
   return out;
+}
+// 🔁 Değiştir (2026-11-29, kullanıcı: "insan bazen önce siler sonra ekler ya da tam tersi; daha kolay, herkesin kabul ettiği bir
+// yöntem"): rezervasyon uygulamalarındaki "rezervasyonu değiştir" gibi eskisinin yerine yenisi tek adımda. Yeni kayıt (nId) eklendikten
+// sonra eskisi iptal edilir (cancelApply: önceden gönderilen paylar ödeme kaydına çevrilir), ikisi bağlanır, yenisinin boş tarihleri,
+// güzergâhı ve (evde) şehri eskisinden gelir. K: {kind, city} (cancelMatch'teki gibi). Dönen: {o, n, made} ya da null.
+function replaceApply(st, oldId, nId, newId, K, by = null, now = Date.now()){
+  const o = st.entries.find(x => x.id === oldId), n = st.entries.find(x => x.id === nId);
+  if (!o || !n || o === n || o.kind !== 'expense' || n.kind !== 'expense') return null;
+  const made = cancelApply(st, oldId, newId, by, now); if (!made) return null;
+  const k = K.kind(o);
+  if (k === 'stay'){ if (!n.when && o.when) n.when = o.when; if (!n.until && o.until) n.until = o.until; if (!K.city(n) && K.city(o)) n.city = K.city(o); }
+  else { if (!n.when && o.when){ n.when = o.when; if (!n.until && o.until) n.until = o.until; } if (k === 'trip'){ if (!n.from && o.from) n.from = o.from; if (!n.to && o.to) n.to = o.to; } }
+  n.yerine = o.id; o.iptal.yerine = n.id;
+  return {o, n, made};
 }
 // 🏠 Adres araması için adaylar (2026-11-29, kullanıcı: "Airbnb'den evin adresini girmiştim, ev konumu alınamıyor dedi"):
 // rezervasyon siteleri adresi telefonun dilinde verir ("Plaza del Duque de Veragua, 4, Sevilla, Endülüs 41002, İspanya");
@@ -3791,7 +3808,7 @@ function drawSheet(){
     body = `<p class="note">Metni kopyalayıp grubunuza yapıştırabilirsin.</p><textarea class="copy" id="shareTxt" readonly>${esc(f.text)}</textarea>`;
   }
   body = kindSeg + body;
-  const titles = {ozd:OZD_T[f.key] || 'Ayrıntı', album:'📖 Seyahat albümü', iptal:'🚫 İptal edilen rezervasyon', expense: f.id ? 'Harcamayı düzenle' : 'Yeni harcama', kasa: f.id ? 'Kasa kaydı' : 'Kasaya para ekle', transfer: f.from === 'kasa' ? 'Kasadan geri verilen' : f.pick ? 'Para gönderdim' : 'Ödeme', newtrip: 'Yeni seyahat', delperson: f.direct ? 'Geziye katılmıyor' : 'Katılımcıyı sil', addpeople: isFamilies() ? 'Aile ekle' : 'Kişi ekle', solo: f.id ? '🔒 Kişisel harcama' : 'Yeni harcama', shop: f.ret ? (f.id ? 'Ürün iadesini düzenle' : 'Ürün iadesi ekle') : f.id ? 'Alışverişi düzenle' : 'Alışveriş ekle', trips: 'Seyahatlerim', plan: '📅 Seyahat planı', guide: '🧭 Gezi rehberi', wiz: '🐦 Leyo\'yla planla', who: 'Sen kimsin?', tfform: 'Tax-free formu', emoji: f.mode === 'emoji' ? `${nm(f.pid)} · emoji seç` : '', ios: 'Önce ana ekrana ekle', share: 'Hesap özeti', kasaempty: 'Kasayı boşalt'};
+  const titles = {ozd:OZD_T[f.key] || 'Ayrıntı', album:'📖 Seyahat albümü', iptal:'🚫 İptal edilen rezervasyon', expense: f.id ? 'Harcamayı düzenle' : f.swap ? '🔁 Yerine yenisi' : 'Yeni harcama', kasa: f.id ? 'Kasa kaydı' : 'Kasaya para ekle', transfer: f.from === 'kasa' ? 'Kasadan geri verilen' : f.pick ? 'Para gönderdim' : 'Ödeme', newtrip: 'Yeni seyahat', delperson: f.direct ? 'Geziye katılmıyor' : 'Katılımcıyı sil', addpeople: isFamilies() ? 'Aile ekle' : 'Kişi ekle', solo: f.id ? '🔒 Kişisel harcama' : 'Yeni harcama', shop: f.ret ? (f.id ? 'Ürün iadesini düzenle' : 'Ürün iadesi ekle') : f.id ? 'Alışverişi düzenle' : 'Alışveriş ekle', trips: 'Seyahatlerim', plan: '📅 Seyahat planı', guide: '🧭 Gezi rehberi', wiz: '🐦 Leyo\'yla planla', who: 'Sen kimsin?', tfform: 'Tax-free formu', emoji: f.mode === 'emoji' ? `${nm(f.pid)} · emoji seç` : '', ios: 'Önce ana ekrana ekle', share: 'Hesap özeti', kasaempty: 'Kasayı boşalt'};
   const saveLbl = {expense:'Kaydet', delperson:f.mode === 'delperson' && (f.how || 'ayril') === 'ayril' && !(person(f.pid) || {}).left ? 'Katılmıyor olarak kaydet' : 'Aktar ve sil', addpeople:'Ekle', shop:'Kaydet', solo:'Kaydet', kasa:'Kasaya ekle', transfer:'Kaydet', newtrip:'Seyahati başlat', share:'Kopyala'}[f.mode];
   saveDraft();
   // Dışarıya dokunmak formu kapatmaz; sadece × ile kapanır.
@@ -3800,6 +3817,7 @@ function drawSheet(){
   const inner = `<div class="shead"><h3>${titles[f.mode]}</h3><button class="x" data-act="close" aria-label="Kapat">×</button></div>
     ${body}<div class="err" id="fErr"></div>
     ${saveLbl ? `<button class="btn pri block" data-act="save">${saveLbl}</button>` : ''}
+    ${f.id && f.mode === 'expense' && !isRO() && isBooking(S.entries.find(x => x.id === f.id)) ? `<button class="btn block" data-act="replace">🔁 Değiştir: yerine yenisini gir</button>` : ''}
     ${f.id ? `<button class="btn danger block" data-act="del">${!confirmDel ? 'Sil' : f.mode === 'iptal' ? 'Emin misin? Listeden tamamen kaldır' : f.mode === 'expense' && isBooking(S.entries.find(x => x.id === f.id)) ? 'Emin misin? Sil · iptal olarak gri kalır' : 'Emin misin? Kalıcı olarak sil'}</button>` : ''}`;
   const old = host.querySelector('.scrim:not(.closing) .sheet');
   if (old){ old.innerHTML = inner; old.setAttribute('aria-label', titles[f.mode]); }
@@ -3816,8 +3834,9 @@ function iptalBody(f){
     <p class="ipt-st">🚫 İptal edildi${e.iptal && e.iptal.at ? ' · ' + dShort(e.iptal.at) : ''}${by ? ' · ' + nm(by) : ''}</p>
     <p class="note">Hiçbir hesaba girmiyor: toplamdan, bütçeden ve hesaplaşmadan düştü, para geri gelmiş sayılır. Seyahat planında da yok.</p>
     ${y ? `<button type="button" class="mrow" data-edit="${y.id}"><span>🔁 Yerine: ${esc(y.desc)}<small>${y.when ? esc(bkLine(y)) : 'yeni kayıt'}</small></span><span class="num">${money(y.amount, y.cur)} ›</span></button>`
-      : (C => C.length && !isRO() ? `<div class="repq"><span class="note">Yerine eklediğin bu mu? Dokununca bağlanır; Hesap'ta ne değiştiği bu ikisine göre anlatılır${bkKind(e) === 'stay' ? ', gezi planındaki ev de yenisine taşınır' : ''}.</span><div class="chips">${C.map(n => chip(`🔁 ${esc(n.desc)}${n.when ? ' · ' + esc(bkLine(n)) : ''}`, false, `data-act="replink" data-rid="${n.id}"`)).join('')}</div></div>`
-        : `<p class="note">${bkKind(e) === 'stay' ? 'Yeni evi' : 'Yenisini'} <b>+ Harcama</b> ile eklersen, iptal edilenin yerine geldiğini kendim anlarım.</p>`)((m => [m.best, ...m.maybe].filter(Boolean).slice(0, 3))(cancelMatchRev(S, e, repK())))}
+      : isRO() ? '' : (C => C.length
+        ? `<div class="repq"><span class="note">Yerine eklediğin bu olabilir. Aç ve içindeki "yerine mi?" sorusuna dokun; bağ yeni kayıtta durur.</span>${C.map(n => `<button type="button" class="mrow" data-edit="${n.id}"><span>🔁 ${esc(n.desc)}<small>${n.when ? esc(bkLine(n)) : 'yeni kayıt'}</small></span><span class="num">${money(n.amount, n.cur)} ›</span></button>`).join('')}</div>`
+        : `<button type="button" class="btn block" data-act="replace">🔁 Yenisini ekle (bunun yerine)</button><p class="note">Buradan eklersen ikisi kendiliğinden bağlanır; bütçede ve raporlarda ikisi birlikte görünür.</p>`)((m => [m.best, ...m.maybe].filter(Boolean).slice(0, 3))(cancelMatchRev(S, e, repK())))}
     ${isRO() ? '' : `<button type="button" class="btn block" data-act="uncancel">↩ İptali geri al</button>`}</div>`;
 }
 // Geziye katılmayan kişinin ekranlarında üstte kısa not (2026-11-28).
@@ -3938,6 +3957,18 @@ function startExpense(e){
       settleTL:pre, photo:null, photoChanged:false, place:null, placeState:'loading'});
     locate(form);
   }
+}
+// 🔁 Değiştir (2026-11-29): eski rezervasyonun yerine yenisi. Form eskisinden dolu açılır (tür, ad, kişiler ve ağırlıkları, ödeyen, para
+// birimi, tarihler); tutar, adres ve fiş boş. Eski kayıt hesaptaysa kaydedince iptal edilir ve bağlanır (f.replaces → replaceApply); zaten
+// iptal edilmişse (gri kayıttaki "Yenisini ekle") yalnız bağlanır (f.rep → repLink).
+function startReplace(o){
+  if (!o || !(o.kind === 'iptal' || isBooking(o))) return;
+  const phase = defaultPhase(), live = S.people.filter(p => !p.left).map(p => p.id), among = o.among.filter(id => live.includes(id));
+  openSheet({mode:'expense', newId:uid(), phase, date:isoDay(Date.now()), amount:'', cur:o.cur, desc:o.desc, cat:o.cat, catManual:true, paidBy:o.paidBy === 'kasa' || live.includes(o.paidBy) ? o.paidBy : S.me,
+    among:among.length ? among : live, weights:o.weights ? {...o.weights} : null, settleTL:o.cur === 'TRY' && phase === 'pre', photo:null, photoChanged:false,
+    when:fixYear(o.when) || '', until:fixYear(o.until) || '', from:o.from || '', to:o.to || '', dest:null, place:null, placeState:'loading',
+    swap:true, ...(o.kind === 'iptal' ? {rep:o.id} : {replaces:o.id})});
+  locate(form);
 }
 
 // ---- konum ----
@@ -4062,8 +4093,22 @@ function repLinkRev(o, n){
   n.yerine = o.id; o.iptal = {...(o.iptal || {}), yerine:n.id}; return true;
 }
 const repPick = f => { const m = repMatch(f); if (!m) return null; const id = f.rep || (!f.repNo && m.best ? m.best.id : null); return id ? S.entries.find(e => e.id === id && e.kind === 'iptal') || null : null; };
+// Bağ her zaman yeni kaydın formunda (2026-11-29, kullanıcı: "silinen yerine bağla demektense yeni alınan evde yapsak; insan önce silebilir
+// sonra ekleyebilir ya da tam tersi"): 🔁 Değiştir'le açıldıysa ne olacağı; düzenlenen kayıtta bağlıysa "… yerine · Değil", değilse ve
+// iptal edilmiş aday varsa "… yerine mi?" (dokununca hemen bağlanır, kendiliğinden bağlanmaz); yeni kayıtta eskisi gibi (repMatch).
+const repWhen = o => o.when ? ' · ' + bkLine(o).replace(/^\S+\s/, '') : '';
 function repHtml(){
-  const f = form, m = repMatch(f); if (!m) return '';
+  const f = form; if (!f || f.mode !== 'expense') return '';
+  if (f.replaces){ const o = S.entries.find(x => x.id === f.replaces);
+    return o ? `<div class="repn">🔁 <b>${esc(o.desc)}</b> yerine. Kaydedince eskisi iptal edilir: listede, bütçede ve raporlarda gri ve üstü çizili kalır, hesaba girmez.</div>` : ''; }
+  if (f.id){ const e = S.entries.find(x => x.id === f.id); if (!e || e.kind !== 'expense' || !repKind(e)) return '';
+    const w = wasOf(e);
+    if (w) return `<div class="repn">🔁 İptal edilen <b>${esc(w.desc)}</b> yerine sayılıyor. ${isRO() ? '' : `<button type="button" class="link" data-act="repunlink">Değil</button>`}</div>`;
+    if (isRO()) return '';
+    const m = cancelMatch(S, {...e, desc:f.desc, cat:f.cat, dest:f.dest, when:f.when, until:f.until, from:f.from, to:f.to}, repK()), C = [m.best, ...m.maybe].filter(Boolean).slice(0, 3);
+    return C.length ? `<div class="repq"><span class="note">İptal edilen bir rezervasyonun yerine mi? Dokununca bağlanır; Hesap'ta ne değiştiği bu ikisine göre anlatılır.</span><div class="chips">${C.map(o => chip(`🔁 ${esc(o.desc)}${esc(repWhen(o))} yerine`, false, `data-act="repyes" data-oid="${o.id}" data-nid="${e.id}"`)).join('')}</div></div>` : '';
+  }
+  const m = repMatch(f); if (!m) return '';
   const o = repPick(f), k = o && repKind(o), need = o && ((k === 'stay' && (!f.when || !f.until) && o.when) || (k !== 'stay' && !f.when && o.when));
   if (o) return `<div class="repn">🔁 İptal edilen <b>${esc(o.desc)}</b> yerine sayılacak${need ? '; tarihleri ondan alınır' : ''}. <button type="button" class="link" data-act="repno">Değil</button></div>`;
   if (f.repNo || !m.maybe.length) return '';
@@ -7978,15 +8023,19 @@ function submit(){
       else { photoLost = true; hasPhoto = false; setPhoto(id, null); }
     }
     const tlPaid = settleTL ? ((old && old.tlPaid) || []).filter(x => f.among.includes(x)) : [];
+    const snap0 = !old && f.replaces ? JSON.stringify(S.entries) : null;   // 🔁 Değiştir: tek Geri al ikisini birden geri alır
     const wts = Object.fromEntries(f.among.filter(x => f.weights && f.weights[x] > 1).map(x => [x, f.weights[x]]));
     upsert({id, kind:'expense', desc:f.desc.trim(), cat:f.cat, amount:a, cur:f.cur, rate, paidBy:f.paidBy, among:f.among, weights:Object.keys(wts).length ? wts : null, at:atFromDay(f.date, old && old.at), by:old ? old.by || S.me : S.me, hasPhoto,
       photoId:f.photoChanged ? null : ((old && old.photoId) || null),
       settleTL, tlPaid, phase:f.phase || 'trip', place:f.place || null, lat:f.place ? f.lat : null, lon:f.place ? f.lon : null, dest:f.dest || null, ...(bkKind(f) ? {when:f.when || null, until:f.until || null, from:f.from || null, to:f.to || null} : {}), ...(bkKind(f) === 'stay' && f.bagOk ? {bagOk:true} : {}), ...(old && old.yerine ? {yerine:old.yerine} : {}), ...(old && old.city ? {city:old.city} : {}), ...tlx, ...v2f});
     // 🔁 Yeni rezervasyon iptal edilenin yerine mi (2026-11-28): bağlanır, boş tarihler ondan gelir; evse rehberdeki ev taşınır.
-    const repOld = !old ? repLink(f, S.entries.find(x => x.id === id)) : null;
+    const repOld = !old && !f.replaces ? repLink(f, S.entries.find(x => x.id === id)) : null;
+    // 🔁 Değiştir (2026-11-29): eskisi iptal edilir, ikisi bağlanır (replaceApply); evse rehberdeki ev geri alma süresi bitince taşınır.
+    const rp = !old && f.replaces ? replaceApply(S, f.replaces, id, uid, repK(), S.me) : null;
     if (f.photoChanged && f.photo) uploadPhoto(id, f.photo);
-    logEvent(`${old ? 'düzenledi' : 'ekledi'}: ${f.desc.trim()} · ${money(a, f.cur)}${repOld ? ` (iptal edilen ${repOld.desc} yerine)` : ''}`);
-    if (repOld && bkKind(repOld) === 'stay') setTimeout(() => gHomeSync(repOld, S.entries.find(x => x.id === id)), 0);
+    logEvent(rp ? `değiştirdi: ${rp.o.desc} → ${f.desc.trim()} · ${money(a, f.cur)}` : `${old ? 'düzenledi' : 'ekledi'}: ${f.desc.trim()} · ${money(a, f.cur)}${repOld ? ` (iptal edilen ${repOld.desc} yerine)` : ''}`);
+    if (rp){ /* ev: aşağıda, gUndo.expire */ }
+    else if (repOld && bkKind(repOld) === 'stay') setTimeout(() => gHomeSync(repOld, S.entries.find(x => x.id === id)), 0);
     // Evin adresi değiştiyse (ör. yerine gelen eve sonradan adres eklendi) rehberdeki ev de taşınır.
     else if (old && bkKind(old) === 'stay' && f.dest && (old.dest || '') !== f.dest) setTimeout(() => gHomeSync(old, S.entries.find(x => x.id === id)), 0);
     // Yerine diye tanınmayan yeni ev: rehberin evi şehirdeki hiçbir eve uymuyorsa (eski ev iptal ya da silindi) ve şehrin tek eviyse taşınır.
@@ -7995,6 +8044,10 @@ function submit(){
       const T = c && !g && (S.trip.gtrial || {})[c], H = g ? g.home : T && T.skelG && T.skelG.home;
       if (H && !S.entries.some(e => e.kind === 'expense' && e.id !== id && bkKind(e) === 'stay' && stayCity(e) === c && String(H.addr || '').trim() === String(e.dest || e.desc || '').trim())) gHomeSync(null, n); }, 0);
     S.lastCur = f.cur; flashId = id; closeSheet(); render();
+    if (rp){ const o = rp.o, nid = rp.n.id, stay = bkKind(o) === 'stay'; finishGUndo();
+      gUndo = {tid:S.tid, timer:setTimeout(finishGUndo, 10000), restore:() => { S.entries = JSON.parse(snap0); logEvent(`değiştirmeyi geri aldı: ${o.desc}`); save(); },
+        expire:stay ? () => { const n = S.entries.find(x => x.id === nid && x.kind === 'expense'); if (n) gHomeSync(o, n); } : null};
+      return toast(`🔁 ${o.desc === f.desc.trim() ? `${o.desc} değiştirildi: yenisi kaydedildi` : `${o.desc} yerine ${f.desc.trim()} kaydedildi`}; eskisi iptal, listede gri kalır (hesaba girmez).${photoLost ? ' Fiş fotoğrafı telefonda yer olmadığı için kaydedilemedi.' : ''}`, {act:'gundo', label:'Geri al', ms:10000}); }
     if (photoLost) return toast('Harcama kaydedildi ama telefonda yer kalmadığı için fiş fotoğrafı kaydedilemedi.');
     const after = budgetState();
     const warn = after.find(b => b.lvl && (before.find(x => x.key === b.key) || {}).lvl !== b.lvl);
@@ -9327,6 +9380,9 @@ function toast(m, btn){
   const ly = /^(⚠|⭐ \d)/.test(m) ? 'saskin' : /^(❌|🚫)|tamamlanamadı|okunamadı|yapılamadı|kaydedilemedi|bağlantı koptu|internet yok/i.test(m) ? 'uzgun' : /^(✅|🎉)/.test(m) ? 'sevinc' : /^🛍/.test(m) ? 'alisveris' : /^🎁/.test(m) ? 'hediye' : /okunuyor/i.test(m) ? 'fis' : '';
   if (ly){ const sp = document.createElement('span'); sp.innerHTML = leyo(ly, 'xs'); d.prepend(sp.firstElementChild); }
   if (btn && btn.act){ const b = document.createElement('button'); b.dataset.act = btn.act; b.textContent = btn.label; d.appendChild(b); }
+  // İkinci düğme (ör. iptalde "Geri al" + "🔁 Evet, yerine"); data2: düğmenin data-* alanları.
+  if (btn && btn.act2){ const b = document.createElement('button'), r = document.createElement('div'); b.dataset.act = btn.act2; Object.assign(b.dataset, btn.data2 || {}); b.textContent = btn.label2;
+    d.classList.add('two'); r.className = 'tbtns'; d.querySelectorAll(':scope > button').forEach(x => r.appendChild(x)); r.appendChild(b); d.appendChild(r); }
   document.body.appendChild(d);
   clearTimeout(toastTimer); toastTimer = setTimeout(() => d.remove(), btn && btn.ms ? btn.ms : 3200);
 }
@@ -10444,7 +10500,7 @@ function removePerson(id, target){
 // Arşivlenen seyahat salt okunurdur: ekleme, düzenleme, silme ve ödeme kapalı; sadece görüntülenir.
 // Ayar seyahatle birlikte buluta gider, herkeste arşivde görünür. Seyahat sekmesinden geri açılabilir.
 const isRO = () => !!(S.trip && S.trip.closed);
-const RO_ACTS = new Set(['add', 'uncancel', 'replink', 'pay', 'addshop', 'addgift', 'kasa', 'kasaempty', 'paid', 'editplan', 'saveplan', 'shoplimit', 'saveshoplimit',
+const RO_ACTS = new Set(['add', 'uncancel', 'replace', 'repyes', 'repunlink', 'pay', 'addshop', 'addgift', 'kasa', 'kasaempty', 'paid', 'editplan', 'saveplan', 'shoplimit', 'saveshoplimit',
   'setmode', 'addperson', 'scan', 'plus', 'addline', 'rate', 'copyamt']);
 let confirmArc = false, tripMore = false;   // tripMore: Seyahat kartındaki ••• (arşivle, sil) açık mı
 
@@ -11626,13 +11682,14 @@ function albDays(){
     const stubs = [...tk, ...fam.filter(f => !tk.some(s => albSlug(s.name) === albSlug(f.name))).slice(0, 2)].slice(0, 3).map(s => ({...s, key:`${d}~${albSlug(s.name)}`}));
     const trips = pd ? pd.items.filter(it => it.kind === 'trip' && it.e && !it.e.priv).map(it => { const e = it.e;
       return {id:e.id, ic:iconOf(e), air:e.cat === 'ucak' || /uçak|uçuş|flight|havaliman|airport/i.test(e.desc || ''), from:e.from || '', to:e.to || '', desc:e.desc || '', t:bkTime(e.when || ''), t2:e.until ? bkTime(e.until) : '', src:photoSrc(e) || ''}; }) : [];
-    const dx = exps.filter(e => isoDay(e.at) === d), fun = dx.filter(e => e.cat === 'yeme' || e.cat === 'aktivite').sort((a, c) => toCents(c) - toCents(a));
+    // Albümde para yok (2026-11-29): "Günün tadı" yalnız ortak yemek/etkinlik adları, saat sırasıyla.
+    const dx = exps.filter(e => isoDay(e.at) === d), fun = dx.filter(e => e.cat === 'yeme' || e.cat === 'aktivite').sort((a, c) => a.at - c.at);
     const food = [...new Set(dx.filter(e => e.cat === 'yeme').sort((a, c) => a.at - c.at).map(e => String(e.desc || '').trim()).filter(Boolean))].slice(0, 5);
     if (!city && trips.length) city = trips[trips.length - 1].to;   // yolculuk günü: varılan şehir (hava ve damga için)
     const c0 = String(city || '').split('→').pop().trim(), first = !!c0 && !seen.has(c0); if (c0) seen.add(c0);
     return {d, t, n, i, label:n >= 1 ? `${n}. gün` : new Date(t).toLocaleDateString('tr-TR', {day:'numeric', month:'short'}),
       date:new Date(t).toLocaleDateString('tr-TR', {day:'numeric', month:'long', weekday:'long'}), city, cityNow:c0, firstInCity:first, places, walk:walk.km ? walk : null, trips, stubs, food,
-      spend:dx.reduce((a, e) => a + toCents(e), 0), nExp:dx.length, top:[...new Set(fun.map(e => String(e.desc || '').trim()).filter(Boolean))].slice(0, 3)};
+      top:[...new Set(fun.map(e => String(e.desc || '').trim()).filter(Boolean))].slice(0, 3)};
   });
 }
 const albList = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' ve ' + a[a.length - 1];
@@ -11685,7 +11742,7 @@ function albumBody(f){
   const dayCard = D => { const ids = m.ph.days[D.d] || [], wx = m.wx[D.d];
     const cuts = D.trips.filter(t => t.src).map(t => { const c = m.cut[t.id] || {}, on = !!c.on, y = c.y ?? 0;
       return `<div class="alb-cut"><div class="alb-cuth"><span>🎫 ${esc(t.from && t.to ? `${t.from} → ${t.to}` : t.desc)}: biletten kesit</span><button type="button" class="chip" data-albcut="${t.id}" aria-pressed="${on}">${on ? '✓ Var' : '+ Ekle'}</button></div>
-        ${on ? `<div class="alb-cutp" id="cutp_${t.id}" style="background-image:url(&quot;${esc(t.src)}&quot;);background-position:0 ${y}%"></div><input type="range" min="0" max="100" step="1" value="${y}" data-albcuty="${t.id}" aria-label="Kesitin yeri"><span class="note">Barkod, rezervasyon kodu ve adın görünmesin; kaydırarak bileti gösteren bölgeyi seç.</span>` : ''}</div>`; }).join('');
+        ${on ? `<div class="alb-cutp" id="cutp_${t.id}" style="background-image:url(&quot;${esc(t.src)}&quot;);background-position:0 ${y}%"></div><input type="range" min="0" max="100" step="1" value="${y}" data-albcuty="${t.id}" aria-label="Kesitin yeri"><span class="note">Barkod, rezervasyon kodu, fiyat ve adın görünmesin; kaydırarak bileti gösteren bölgeyi seç.</span>` : ''}</div>`; }).join('');
     const stubs = D.stubs.length ? `<div class="alb-tks"><span class="lab">🎟️ Koçanlar</span>${D.stubs.map(s => { const pid = m.ph.tk[s.key];
       return `<div class="alb-tk"><div class="alb-tkh">${pid ? th(pid, 'tk:' + s.key) : add('tk:' + s.key, false, '📷', ' sq sm')}<span class="alb-tkn"><b>${esc(s.name)}</b><small>${s.bilet ? '🎟️ biletli' : '📍 günün durağı'}${s.t ? ' · ' + esc(s.t) : ''}</small></span></div>
         <textarea class="inp" rows="2" data-alb="tk|${esc(s.key)}" placeholder="Kısa tarih notu">${esc(m.story.tk[s.key] ?? albTkAuto(s))}</textarea></div>`; }).join('')}</div>` : '';
@@ -11699,7 +11756,7 @@ function albumBody(f){
         <div class="f"><label>Hikâye</label><textarea class="inp" rows="4" data-alb="story|${D.d}" placeholder="O günün hikâyesi">${esc(m.story.days[D.d] ?? albAuto(D))}</textarea></div>
         <div class="f"><label>Notun <span class="auto">isteğe bağlı · el yazısıyla basılır</span></label><textarea class="inp" rows="2" data-alb="note|${D.d}" placeholder="Aklında kalan bir an, bir söz, bir tat…">${esc(m.notes[D.d] || '')}</textarea></div>
       </div></details>`; };
-  return `<p class="note">Paylaşmalık anı defteri: kapak, bir bakışta, rota haritası, gün gün biniş kartları, bilet koçanları, hikâyeler ve polaroid fotoğraflar, seyahat karnesi. İçinde kimsenin kişisel harcaması yok. Fotoğrafların ve notların yalnız bu telefonda kalır.</p>
+  return `<p class="note">Paylaşmalık anı defteri: kapak, bir bakışta, rota haritası, gün gün biniş kartları, bilet koçanları, hikâyeler ve polaroid fotoğraflar, seyahat karnesi. İçinde para yok: tutar, harcama ve hesap bilgisi girmez. Fotoğrafların ve notların yalnız bu telefonda kalır.</p>
     <div class="alb-cover">${m.ph.cover ? th(m.ph.cover, 'cover') : '<span class="alb-th empty" aria-hidden="true">🖼️</span>'}<span class="alb-ct"><b>Kapak fotoğrafı</b><small>${m.ph.cover ? 'Değiştirmek için yenisini seç' : 'Seyahatten en sevdiğin kare'}</small>${add('cover', false, m.ph.cover ? '📷 Değiştir' : '📷 Fotoğraf seç')}</span></div>
     <div class="f"><label for="albTitle">Albümün adı</label><input class="inp" id="albTitle" data-alb="title" maxlength="60" placeholder="${esc(S.trip.name)}" value="${esc(m.title || '')}" autocomplete="off"></div>
     ${web ? `<button type="button" class="btn" data-albact="leyo" ${f.busy ? 'disabled' : ''}>✨ ${m.leyoAt ? 'Leyo yeniden yazsın' : 'Hikâyeleri ve notları Leyo yazsın'}</button><span class="note">Leyo (Sonnet) her güne bir başlık ve hikâye, her koçana rehberdeki bilgiye dayanan kısa bir tarih notu yazar; beğenmediğini değiştirirsin.</span>` : ''}
@@ -11769,21 +11826,34 @@ function drawStamp(x, cx, cy, r, top, bottom, col, rot){
   x.font = FONT(700, r * .15); x.fillText(bottom, 0, r * .5); x.fillText('★  ★', 0, -r * .38);
   x.restore(); x.textAlign = 'left';
 }
-// Biz: herkese kayıtlardan çıkan olumlu bir ünvan (her ünvan bir kişiye, en yüksek değere); kalanlar "Yol arkadaşımız".
+// Biz: herkese kayıtlardan çıkan olumlu bir ünvan (her ünvan bir kişiye, en yüksek değere); kalanlar "Yol arkadaşımız". 2026-11-29 (kullanıcı:
+// "albümde para olmasın"): kimin ödediğinden ya da tutardan değil, kimin kaydettiğinden (e.by) ve ödeme sözü geçmeden.
 function albTitles(){
   const ppl = S.people.filter(p => !p.left), ids = new Set(ppl.map(p => p.id)), ex = VE().filter(e => e.kind === 'expense');
-  const sum = f => { const o = {}; ex.filter(e => e.paidBy !== 'kasa' && f(e)).forEach(e => o[e.paidBy] = (o[e.paidBy] || 0) + toCents(e)); return o; };
-  const cnt = (f, k = 'paidBy') => { const o = {}; ex.filter(e => e[k] && e[k] !== 'kasa' && f(e)).forEach(e => o[e[k]] = (o[e[k]] || 0) + 1); return o; };
-  const T = [['☕', 'Kahveleri ısmarlayan', cnt(e => /kahve|coffee|caf[eé]|espresso|cappuccino|latte/i.test(e.desc || ''))], ['🍽️', 'Sofranın sahibi', sum(e => e.cat === 'yeme')],
-    ['🧭', 'Yolların kaptanı', sum(e => e.cat === 'ulasim' || e.cat === 'ucak')], ['🎟️', 'Biletlerin ustası', sum(e => e.cat === 'aktivite')], ['🏠', 'Ev sahibimiz', sum(e => e.cat === 'konaklama')],
-    ['🛒', 'Market şefi', sum(e => e.cat === 'market')], ['📸', 'Fiş avcısı', cnt(e => e.photoId || e.hasPhoto, 'by')], ['✍️', 'Defterin kalemi', cnt(() => true, 'by')]];
+  const cnt = f => { const o = {}; ex.filter(e => e.by && f(e)).forEach(e => o[e.by] = (o[e.by] || 0) + 1); return o; };
+  const T = [['☕', 'Kahve molalarının sahibi', cnt(e => /kahve|coffee|caf[eé]|espresso|cappuccino|latte/i.test(e.desc || ''))], ['🍽️', 'Sofranın ustası', cnt(e => e.cat === 'yeme')],
+    ['🧭', 'Yolların kaptanı', cnt(e => e.cat === 'ulasim' || e.cat === 'ucak')], ['🎟️', 'Biletlerin ustası', cnt(e => e.cat === 'aktivite')], ['🏠', 'Evimizi bulan', cnt(e => e.cat === 'konaklama')],
+    ['🛒', 'Market şefi', cnt(e => e.cat === 'market')], ['✍️', 'Defterin kalemi', cnt(() => true)]];
   const out = {}, used = new Set();
   for (const [ic, t, o] of T){ const b = Object.entries(o).filter(([id, v]) => ids.has(id) && !used.has(id) && v > 0).sort((a, c) => c[1] - a[1])[0]; if (b){ out[b[0]] = [ic, t]; used.add(b[0]); } }
   return ppl.map(p => ({p, ic:(out[p.id] || ['🧳'])[0], t:(out[p.id] || [0, 'Yol arkadaşımız'])[1]}));
 }
+// Seyahatin hikâyesi (albüm; para yok, 2026-11-29): ilk ve son durak, en dolu gün, en çok fotoğraflı gün, ortak kayıtlardaki keyifler
+// (pizza, dondurma, müze… kaç kez; kahve karnede). En az iki satır yoksa bölüm çıkmaz.
+function albFacts(Ds, m){
+  const P = Ds.filter(D => D.places.length), facts = [];
+  if (P.length){ const a = P[0], z = P[P.length - 1];
+    facts.push(['🚩', 'İlk durak', `${a.places[0].name} · ${a.label}`]);
+    if (z !== a || z.places.length > 1) facts.push(['🏁', 'Son durak', `${z.places[z.places.length - 1].name} · ${z.label}`]);
+    const b = P.slice().sort((p, q) => q.places.length - p.places.length)[0]; facts.push(['🗺️', 'En dolu gün', `${b.label} · ${b.places.length} yer`]); }
+  const ph = Ds.map(D => [D, (m.ph.days[D.d] || []).length]).filter(([, k]) => k).sort((p, q) => q[1] - p[1])[0];
+  if (ph) facts.push(['📷', 'En çok fotoğraflı gün', `${ph[0].label} · ${ph[1]} fotoğraf`]);
+  funCounts(true).filter(f => f.l !== 'kahve').slice(0, 2).forEach(f => facts.push([f.ic, f.l[0].toLocaleUpperCase('tr') + f.l.slice(1), `${f.n} kez`]));
+  return facts.length >= 2 ? {facts} : null;
+}
 // Sayfalar. emit(tuval) her biten sayfada (async); dry: yalnız sayfa sayısı (tek tuval, fotoğraf açılmaz). Sayfa sayısını döndürür.
 async function albumPages(emit, dry, Ds, logo){
-  const W = 1240, H = 1754, M = 80, m = alb(), C = compute(VS()), n = headcount(), tc = themeCountry(), A = tc ? tc[2] : '#0B6B6B', Q = tc ? tc[3] : '#F0AE55';
+  const W = 1240, H = 1754, M = 80, m = alb(), n = headcount(), tc = themeCountry(), A = tc ? tc[2] : '#0B6B6B', Q = tc ? tc[3] : '#F0AE55';
   const INK = ['#1F4E9E', '#A23B2A', '#5B3A8C', '#2E6B3E'];
   let cv = null, cv0 = null, x, y, pages = 0;
   const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
@@ -11806,7 +11876,8 @@ async function albumPages(emit, dry, Ds, logo){
   const text = (s0, X, Y, w, font, lh, maxL = 99, col = RPT.ink) => { const L = lines(s0, w, font); x.font = font; x.fillStyle = col;
     L.slice(0, maxL).forEach((l, k) => x.fillText(k === maxL - 1 && L.length > maxL ? fit(l + ' …', w, font) : l, X, Y + k * lh)); return Y + Math.min(L.length, maxL) * lh; };
   const band = (col, h) => { x.fillStyle = col; x.fillRect(0, 0, W, h); };
-  const guides = albGuides(), exps = VE().filter(e => e.kind === 'expense');
+  const guides = albGuides();
+  const nTk = Ds.reduce((a, D) => a + D.stubs.filter(s0 => s0.bilet).length, 0), nTr = Ds.reduce((a, D) => a + D.trips.length, 0), trIc = Ds.some(D => D.trips.some(t0 => t0.air)) ? '✈️' : '🚆';
   const nPl = Ds.reduce((a, D) => a + D.places.length, 0), km = Ds.reduce((a, D) => a + (D.walk ? D.walk.km : 0), 0), steps = Ds.reduce((a, D) => a + (D.walk ? D.walk.steps : 0), 0);
   const allPh = Object.values(m.ph.days).flat(), nPh = allPh.length + Object.keys(m.ph.tk).length + (m.ph.cover ? 1 : 0), cities = albCities(Ds);
   const dayCol = (d, k = 0) => { const i = Ds.findIndex(D => D.d === d); return '#' + G_COLORS[(i < 0 ? k : i) % G_COLORS.length]; };
@@ -11832,13 +11903,13 @@ async function albumPages(emit, dry, Ds, logo){
       x.fillStyle = 'rgba(255,255,255,.18)'; rr(x, px, py, w, 60, 30); x.fill(); x.fillStyle = '#fff'; x.fillText(t, px + 25, py + 41); px += w + 14; } }
   x.globalAlpha = .75; x.fillStyle = '#fff'; x.font = FONT(700, 24); x.fillText('Heybe ile tutuldu', M, H - 70); x.globalAlpha = 1;
 
-  // 2) Bir bakışta: giriş, dokuz gösterge (para olarak yalnız grubun toplamı), kişiler, gün gün liste.
+  // 2) Bir bakışta: giriş, dokuz gösterge (para yok; 2026-11-29 kullanıcı: "albümde parayla ilgili her şeyi çıkaralım"), kişiler, gün gün liste.
   await page(); band(A, 14);
   x.fillStyle = RPT.ink; x.font = DF(800, 60); x.fillText('Bir bakışta', M, y + 60); y += 100;
   const intro = m.story.intro ?? albIntroAuto(Ds); if (intro) y = text(intro, M, y + 20, W - 2 * M, FONT(500, 32), 46, 6) + 30;
   const T = [['📅', String(Ds.length || '—'), 'gün'], ['🏙️', String(cities.length || '—'), cities.length ? cities.join(' · ') : 'şehir'], ['📍', String(nPl || '—'), 'gezilen yer'],
     ['🚶', km ? gKmTxt(km) : '—', 'yürüyüş'], ['👣', steps ? '~' + steps.toLocaleString('tr-TR') : '—', 'adım'], ['📷', String(nPh), 'fotoğraf'],
-    ['🧾', String(exps.length), 'harcama'], ['💶', eu(C.total), isFamily() ? 'ailenin toplamı' : 'grubun toplamı'], ['👥', eu(Math.round(C.total / (n || 1))), 'kişi başı']];
+    ['🎟️', String(nTk || '—'), 'biletli giriş'], [trIc, String(nTr || '—'), 'yolculuk'], ['👥', String(n), 'kişi']];
   { const tw = (W - 2 * M - 40) / 3, th = 210;
     T.forEach(([ic, v, l], i) => { const tx = M + (i % 3) * (tw + 20), ty = y + Math.floor(i / 3) * (th + 20);
       x.fillStyle = RPT.soft; rr(x, tx, ty, tw, th, 24); x.fill();
@@ -11901,7 +11972,7 @@ async function albumPages(emit, dry, Ds, logo){
       y = 340; };
     const need = async h => { if (y + h > H - M - 40){ await page(); head(true); } };
     await page(); head(false);
-    const stats = [D.places.length ? `📍 ${D.places.length} yer` : '', D.walk ? `🚶 ${gKmTxt(D.walk.km)} · ~${D.walk.steps.toLocaleString('tr-TR')} adım` : '', D.nExp ? `🧾 grubun harcaması ${eu(D.spend)}` : ''].filter(Boolean).join('     ');
+    const stats = [D.places.length ? `📍 ${D.places.length} yer` : '', D.walk ? `🚶 ${gKmTxt(D.walk.km)} · ~${D.walk.steps.toLocaleString('tr-TR')} adım` : ''].filter(Boolean).join('     ');
     if (stats){ x.fillStyle = RPT.muted; x.font = FONT(600, 24); x.fillText(fit(stats, W - 2 * M, FONT(600, 24)), M, y); y += 46; }
     // Biniş kartı: sol ana bölüm, sağda delikli koçan; altta istenirse biletin fotoğrafından seçilen kesit.
     for (const t of D.trips.slice(0, 2)){
@@ -11986,15 +12057,15 @@ async function albumPages(emit, dry, Ds, logo){
   }
 
   // 5) Seyahat karnesi: sayılarla seyahat (yürüyüş, adım, yer, bilet, fotoğraf, kahve, en sıcak gün, yağmurlu gün, en çok yürüdüğümüz gün),
-  // seyahatin hikâyesi (grubun satırları; yalnız ortak kayıtlar) ve Biz (herkese kayıtlardan olumlu bir ünvan).
+  // seyahatin hikâyesi (albFacts: para yok) ve Biz (herkese kayıtlardan olumlu bir ünvan; ödemeye dayanmaz).
   {
-    const st = storyFacts(), fun = funCounts(true), WXd = Ds.filter(D => m.wx[D.d]), hot = WXd.slice().sort((a, c) => m.wx[c.d].hi - m.wx[a.d].hi)[0];
+    const st = albFacts(Ds, m), fun = funCounts(true), WXd = Ds.filter(D => m.wx[D.d]), hot = WXd.slice().sort((a, c) => m.wx[c.d].hi - m.wx[a.d].hi)[0];
     const rain = WXd.filter(D => m.wx[D.d].c >= 51 && m.wx[D.d].c <= 82).length, walkD = Ds.filter(D => D.walk).sort((a, c) => c.walk.km - a.walk.km)[0];
-    const nTk = Ds.reduce((a, D) => a + D.stubs.filter(s => s.bilet).length, 0), coffee = (fun.find(f0 => f0.l === 'kahve') || {}).n || 0;
+    const coffee = (fun.find(f0 => f0.l === 'kahve') || {}).n || 0;
     const K = [km ? ['🚶', gKmTxt(km), 'yürüdük'] : null, steps ? ['👣', '~' + steps.toLocaleString('tr-TR'), 'adım'] : null, nPl ? ['📍', String(nPl), 'yer gezdik'] : null,
       nTk ? ['🎟️', String(nTk), 'biletli giriş'] : null, nPh ? ['📷', String(nPh), 'fotoğraf'] : null, coffee ? ['☕', String(coffee), 'kahve'] : null,
       hot ? [wxOf(m.wx[hot.d].c)[1], `${m.wx[hot.d].hi}°`, `en sıcak: ${hot.label}`] : null, WXd.length ? ['🌧️', String(rain), 'yağmurlu gün'] : null,
-      walkD ? ['🏃', gKmTxt(walkD.walk.km), `en çok yürüdüğümüz: ${walkD.label}`] : null, ['🧾', String(exps.length), 'ortak harcama'], ['🏙️', String(cities.length || 1), 'şehir'], ['📅', String(Ds.length), 'gün']].filter(Boolean).slice(0, 9);
+      walkD ? ['🏃', gKmTxt(walkD.walk.km), `en çok yürüdüğümüz: ${walkD.label}`] : null, nTr ? [trIc, String(nTr), 'yolculuk'] : null, ['🏙️', String(cities.length || 1), 'şehir'], ['📅', String(Ds.length), 'gün']].filter(Boolean).slice(0, 9);
     await page(); band(A, 14);
     x.fillStyle = RPT.ink; x.font = DF(800, 60); x.fillText('Seyahat karnesi', M, y + 60); y += 110;
     const tw = (W - 2 * M - 40) / 3, th = 150, lim = () => H - M - 40;
@@ -12019,7 +12090,7 @@ async function albumPages(emit, dry, Ds, logo){
         if (col0 || i === st.facts.length - 1) y += 112; } }
   }
 
-  // 6) Kapanış: anılar kolajı (polaroidler; her günden biri önce), kapanış yazısı, grubun toplamı, hesabın durumu (tutarsız).
+  // 6) Kapanış: anılar kolajı (polaroidler; her günden biri önce), kapanış yazısı (para yok).
   await page();
   const g2 = x.createLinearGradient(0, 0, W, H); g2.addColorStop(0, mixHex(A, '#ffffff', .9)); g2.addColorStop(1, '#ffffff'); x.fillStyle = g2; x.fillRect(0, 0, W, H); band(Q, 14);
   const pick6 = []; { const L = Ds.map(D => (m.ph.days[D.d] || []).slice()); for (let r = 0; pick6.length < 6 && L.some(a => a.length); r++) for (const a of L){ if (a.length && pick6.length < 6) pick6.push(a.shift()); } }
@@ -12029,8 +12100,6 @@ async function albumPages(emit, dry, Ds, logo){
     y += rows2 * (gh + 24) + 30; }
   const end = m.story.closing ?? albEndAuto(Ds);
   if (end) y = text(end, M, y + 50, W - 2 * M, DF(800, 46), 60, 5) + 30;
-  x.fillStyle = RPT.muted; x.font = FONT(600, 26); x.fillText(fit(`${isFamily() ? 'Ailenin' : 'Grubun'} toplamı ${eu(C.total)} · kişi başı ${eu(Math.round(C.total / (n || 1)))}`, W - 2 * M, FONT(600, 26)), M, y + 26); y += 50;
-  if (!isFamily()){ const open = totalPlan().plan.length; x.fillStyle = open ? RPT.muted : '#1B7A4F'; x.font = FONT(700, 26); x.fillText(open ? `Hesaplaşma sürüyor: ${open} ödeme kaldı.` : 'Hesap kapandı ✓ Herkes ödeşti.', M, y + 26); y += 50; }
   x.globalAlpha = .7; x.fillStyle = RPT.ink; x.font = FONT(700, 24); x.fillText('Heybe ile tutuldu', M, H - 80); x.globalAlpha = 1;
   if (cv && !dry) await emit(cv);
   return pages;
@@ -12319,8 +12388,10 @@ function cancelEntry(id){
     expire:hid ? () => { const n = S.entries.find(x => x.id === hid && x.kind === 'expense'); if (n) gHomeSync(e, n); } : null};
   const w = m.maybe[0];
   const wn = x => `${x.desc}${x.when ? ` (${bkLine(x).replace(/^\S+\s/, '')})` : ''}`;
-  toast(y ? `🚫 ${e.desc} iptal edildi; yerine ${wn(y)} sayıldı.` : w ? `🚫 ${e.desc} iptal edildi. Yerine ${wn(w)} mi? Gri kayda dokunup bağlayabilirsin.`
-    : `🚫 ${e.desc} iptal edildi; hesaptan düştü, listede gri kalır.${stay ? ' Yeni evi eklersen yerine geldiğini anlarım.' : ''}`, {act:'gundo', label:'Geri al', ms:10000});
+  // Önceden eklenen aday varsa bildirimde tek dokunuş: "🔁 Evet, yerine" (bağ yeni kayıtta durur; sonra o kaydın formundan da yapılır).
+  toast(y ? `🚫 ${e.desc} iptal edildi; yerine ${wn(y)} sayıldı.` : w ? `🚫 ${e.desc} iptal edildi. Yerine eklediğin ${wn(w)} mi?`
+    : `🚫 ${e.desc} iptal edildi; hesaptan düştü, listede gri kalır.${stay ? ' Yeni evi eklersen yerine geldiğini anlarım.' : ''}`,
+    {act:'gundo', label:'Geri al', ms:w ? 12000 : 10000, ...(w ? {act2:'repyes', label2:'🔁 Evet, yerine', data2:{oid:e.id, nid:w.id}} : {})});
 }
 function showPhoto(src){
   const v = document.createElement('div'); v.className = 'viewer';
@@ -12548,11 +12619,19 @@ document.addEventListener('click', ev => {
     case 'uncancel': { const id = form && form.id, e = S.entries.find(x => x.id === id); if (!e) break;
       const y = repOf(e); cancelUndo(S, id); logEvent(`iptali geri aldı: ${e.desc}`); closeSheet(); flashId = id; render();
       toast(`↩ ${e.desc} yeniden hesapta.${y ? ` Yerine eklenen ${y.desc} de duruyor; gerekirse onu sil.` : ''}`, {ms:6000}); break; }
-    case 'replink': { const e = form && S.entries.find(x => x.id === form.id && x.kind === 'iptal'), n = S.entries.find(x => x.id === d.rid && x.kind === 'expense');
-      if (!e || !n || !repLinkRev(e, n)) break;
-      logEvent(`bağladı: ${n.desc}, iptal edilen ${e.desc} yerine`); closeSheet(); flashId = n.id; render();
-      toast(`🔁 ${n.desc}, iptal edilen ${e.desc} yerine sayıldı. Hesap'ta ne değiştiği buna göre.`, {ms:6000});
-      if (bkKind(e) === 'stay') gHomeSync(e, n); break; }
+    // 🔁 Değiştir: eskisinin yerine yenisi (formdaki düğme ya da gri kayıttaki "Yenisini ekle").
+    case 'replace': { const o = form && S.entries.find(x => x.id === form.id); if (o) startReplace(o); break; }
+    // Yerine bağla (yeni kaydın formundaki "… yerine mi?" ya da iptal bildirimindeki "🔁 Evet, yerine"); evse rota yeni eve taşınır.
+    case 'repyes': { const o = S.entries.find(x => x.id === d.oid && x.kind === 'iptal'), n = S.entries.find(x => x.id === d.nid && x.kind === 'expense');
+      if (!o || !n || !repLinkRev(o, n)) break;
+      const tt = t.closest('.toast'); if (tt){ if (gUndo) gUndo.expire = null; finishGUndo(); tt.remove(); }
+      logEvent(`bağladı: ${n.desc}, iptal edilen ${o.desc} yerine`); save();
+      if (form && form.id === n.id) drawRep(); else render();
+      toast(`🔁 ${n.desc}, iptal edilen ${o.desc} yerine sayıldı. Hesap'ta ne değiştiği buna göre.`, {ms:6000});
+      if (bkKind(o) === 'stay') gHomeSync(o, n); break; }
+    case 'repunlink': { const e = form && S.entries.find(x => x.id === form.id), w = wasOf(e); if (!e || !w) break;
+      delete e.yerine; if (w.iptal) delete w.iptal.yerine; logEvent(`bağı kaldırdı: ${e.desc} artık ${w.desc} yerine değil`); save(); drawRep();
+      toast(`${e.desc} artık ${w.desc} yerine sayılmıyor.`); break; }
     case 'remtoggle': if (Date.now() - remSwipeAt < 500) break; remOpen = !remOpen; render(); break;
     case 'gundo':
       if (gUndo && gUndo.tid === S.tid){ const r = gUndo.restore; clearTimeout(gUndo.timer); gUndo = null; r(); render(); toast('Geri alındı'); }
