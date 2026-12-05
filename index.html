@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>window.HEYBE_VER = '20261205113214';</script>
-<script src="heybe-web.js?v=20261205113214"></script>
+<script>window.HEYBE_VER = '20261205125342';</script>
+<script src="heybe-web.js?v=20261205125342"></script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -157,6 +157,8 @@ body.ro .wbtn.tbtn{pointer-events:auto}
 .btn.danger{background:transparent;color:var(--neg);border:1px solid var(--neg)}
 .btn.block{width:100%;padding:14px;font-size:1rem}
 
+.day.dsum{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.day.dsum b{color:var(--ink);letter-spacing:0;font-size:.82rem;text-transform:none}
 .day{font-size:.75rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--muted);margin:6px 2px -4px}
 .list{background:var(--surface);border-radius:var(--r);overflow:hidden}
 /* Seyahat sekmesi grupları (2026-11-27): açılır kartlar; kapalıyken simge, başlık ve tek satır özet */
@@ -3132,13 +3134,8 @@ function viewList(C){
   if (!es.length) return h + `<div class="card done leyo-empty">${leyo('uyku', 'm')}<span>Henüz harcama yok. İlk kahveyi kim ısmarlıyor? ☕<br>Sağ alttaki <b>+ Harcama</b> ile başla.</span></div>`;
   // Önce seyahat günleri (en yeni üstte), en altta "Seyahat öncesi" bölümü.
   const isPre = e => (e.kind === 'expense' || e.kind === 'iptal') && phaseOf(e, S) === 'pre';
-  let last = null, open = false;
-  for (const e of es.filter(e => !isPre(e))){
-    const n = tripDay(e.at), dl = n >= 1 ? `${n}. gün · ${dayLabel(e.at)}` : dayLabel(e.at);
-    if (dl !== last){ if (open) h += `</div>`; h += `<div class="day">${dl}</div><div class="list">`; open = true; last = dl; }
-    h += rowHtml(e);
-  }
-  if (open) h += `</div>`;
+  // Gün başlığında o günün toplamı (2026-12-05, kullanıcı: "bugün araç kiralama ve Uber; en üstte o günün toplamı yazsın").
+  h += dayGroups(es.filter(e => !isPre(e)).map(e => ({at:e.at, h:rowHtml(e), v:e.kind === 'expense' ? toCents(e) : 0})));
   const pre = es.filter(isPre);
   if (pre.length){
     const tot = pre.filter(e => e.kind === 'expense').reduce((s, e) => s + tlKurus(e), 0);
@@ -9763,6 +9760,13 @@ function myPicture(){
 }
 // 🔒 Kişisel harcamalar (2026-11-27): Harcamalar › Kişisel tarafı. Yalnız bu kişinin özel alanında (SH.solo); seyahat öncesi / seyahatte
 // ayrı. Ortak toplama ve hesaplaşmaya girmez, Kişisel › Özetim'e girer. Ekleme sağ alttaki "+ Kişisel" ile.
+// Satırları güne göre gruplar: başlıkta "N. gün · gün adı" ve günün toplamı (euro). xs: {at, h, v} (v sent), yeniden eskiye.
+function dayGroups(xs){
+  const G = [];
+  for (const x of xs){ const n = tripDay(x.at), dl = n >= 1 ? `${n}. gün · ${dayLabel(x.at)}` : dayLabel(x.at);
+    const g = G[G.length - 1]; if (g && g.dl === dl){ g.rows.push(x.h); g.v += x.v; } else G.push({dl, rows:[x.h], v:x.v}); }
+  return G.map(g => `<div class="day dsum"><span>${g.dl}</span>${g.v ? `<b class="num">${eu(g.v)}</b>` : ''}</div><div class="list">${g.rows.join('')}</div>`).join('');
+}
 function soloListHtml(){
   const L = (SH.solo || []).slice().sort((a, c) => c.at - a.at), pre = L.filter(x => phaseOf(x, S) === 'pre'), trip = L.filter(x => phaseOf(x, S) !== 'pre');
   // Ortak harcamalardan senin payın (2026-12-05, kullanıcı: "Loca obsession kahvaltıyı Uğur ödemiş, üçe bölünmüş; benim kişisel
@@ -9778,22 +9782,23 @@ function soloListHtml(){
       <div class="hero-mascot">${leyo('fis', 'l', 'Leyo')}</div></div>
     <div class="me">Kişisel harcamaları yalnız sen görürsün; seyahatin toplamına ve hesaplaşmaya girmez. Ortak paylar bilgi için burada; hesabı Hesap sekmesinde.</div></section>`;
   if (!L.length && !shT) return h + `<div class="card done leyo-empty">${leyo('fis', 'm')}<span>Kendi uçak biletin, kahven, taksin gibi bölüşülmeyen harcamaları sağ alttaki <b>+ Kişisel</b> ile ekle. Arkadaşların görmez.</span></div>`;
-  const sec = (id, title, xs, rs, def) => {
+  // Seyahatte bölümü ortak listedeki gibi güne göre gruplu, başlıkta günün toplamı (2026-12-05); seyahat öncesi tek liste.
+  const sec = (id, title, xs, rs, def, byDay) => {
     if (!xs.length && !rs.length) return '';
-    const rows = [...xs.map(x => ({at:x.at, h:soloRow(x)})), ...rs.map(r => ({at:r.e.at, h:shareRow(r)}))].sort((a, c) => c.at - a.at), t = sum(xs) + ssum(rs);
+    const rows = [...xs.map(x => ({at:x.at, h:soloRow(x), v:soloEur(x)})), ...rs.map(r => ({at:r.e.at, h:shareRow(r, byDay), v:r.v}))].sort((a, c) => c.at - a.at), t = sum(xs) + ssum(rs);
     const open = openDet[id] === undefined ? def : openDet[id];
-    return `<details class="more ssec" id="${id}" ${open ? 'open' : ''}><summary><span>${title}</span><b class="num">${eu(t)}</b></summary><div class="inner"><div class="list">${rows.map(r => r.h).join('')}</div>
+    return `<details class="more ssec" id="${id}" ${open ? 'open' : ''}><summary><span>${title}</span><b class="num">${eu(t)}</b></summary><div class="inner">${byDay ? dayGroups(rows) : `<div class="list">${rows.map(r => r.h).join('')}</div>`}
       <div class="wl num"><div><span>Kişisel (${xs.length})</span><span>${eu(sum(xs))}</span></div><div><span>Ortak harcamalardaki payın (${rs.length})</span><span>${eu(ssum(rs))}</span></div><div class="tot"><span>${title} toplam</span><span>${eu(t)}</span></div></div></div></details>`;
   };
-  h += `<div class="ssecs">${sec('dSoloPre', 'Seyahat öncesi', pre, shPre, false)}${sec('dSoloTrip', 'Seyahatte', trip, shTrip, true)}</div>`;
+  h += `<div class="ssecs">${sec('dSoloPre', 'Seyahat öncesi', pre, shPre, false)}${sec('dSoloTrip', 'Seyahatte', trip, shTrip, true, true)}</div>`;
   return h + `<p class="hint">Bölüme dokununca açılır, tekrar dokununca kapanır. Kaydı düzenlemek için dokun; kişisel kaydı silmek için satırı sağa ya da sola kaydır. 👥 işaretliler ortak harcamalardaki payın.</p>`;
 }
 // Ortak harcamadaki payın satırı (Kişisel listede): kim ödedi, toplam ÷ kişi sayısı, senin payın.
-function shareRow(r){ const e = r.e, c = catById(e.cat), n = (e.among || []).length;
+function shareRow(r, noDay){ const e = r.e, c = catById(e.cat), n = (e.among || []).length;
   const who = e.paidBy === 'kasa' ? 'kasadan' : e.paidBy === S.me ? 'sen ödedin' : `${rawName(e.paidBy)} ödedi`;
   const div = e.weights ? `${money(e.amount, e.cur)} · ağırlıklı pay` : `${money(e.amount, e.cur)} ÷ ${n}`;
   return `<button class="row solo share" data-edit="${e.id}"><span class="ic cat-${c.id}" title="${c.name}">${catSvg(c.id)}</span>
-    <span class="mid"><span class="d">👥 ${esc(e.desc)}</span><span class="m">${dayLabel(e.at)} · ${esc(who)} · ${div}</span></span><span class="amt num"><b>${eu(r.v)}</b><small>payın</small></span></button>`; }
+    <span class="mid"><span class="d">👥 ${esc(e.desc)}</span><span class="m">${noDay ? '' : dayLabel(e.at) + ' · '}${esc(who)} · ${div}</span></span><span class="amt num"><b>${eu(r.v)}</b><small>payın</small></span></button>`; }
 function soloRow(x){ const c = catById(x.cat);
   return `<div class="swr"><button class="swdel l" data-delsolo="${x.id}" tabindex="-1">Sil</button><button class="swdel r" data-delsolo="${x.id}" tabindex="-1">Sil</button><button class="row solo" data-solo="${x.id}"><span class="ic cat-${c.id}" title="${c.name}">${catSvg(c.id)}</span>
     <span class="mid"><span class="d">${esc(x.desc)}</span><span class="m">${dayLabel(x.at)} · ${c.name}</span></span><span class="amt num"><b>${money(x.amount, x.cur)}</b>${x.cur === 'EUR' ? '' : `<small>${eu(soloEur(x))}</small>`}</span></button></div>`; }
