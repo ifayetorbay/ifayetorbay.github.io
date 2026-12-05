@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>window.HEYBE_VER = '20261205125342';</script>
-<script src="heybe-web.js?v=20261205125342"></script>
+<script>window.HEYBE_VER = '20261205125614';</script>
+<script src="heybe-web.js?v=20261205125614"></script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -157,7 +157,14 @@ body.ro .wbtn.tbtn{pointer-events:auto}
 .btn.danger{background:transparent;color:var(--neg);border:1px solid var(--neg)}
 .btn.block{width:100%;padding:14px;font-size:1rem}
 
-.day.dsum{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.day.dsum{display:flex;justify-content:space-between;align-items:center;gap:8px}
+details.dgrp>summary{list-style:none;cursor:pointer;padding:6px 2px;margin:4px 0 2px;-webkit-tap-highlight-color:transparent}
+details.dgrp>summary::-webkit-details-marker{display:none}
+details.dgrp .dr{display:flex;align-items:center;gap:8px}
+details.dgrp .chev{width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:-3px 2px 0;transition:transform .15s}
+details.dgrp:not([open]) .chev{transform:rotate(-45deg);margin-top:0}
+details.dgrp:not([open])>summary{margin-bottom:6px}
+details.dgrp>.list{margin-top:6px}
 .day.dsum b{color:var(--ink);letter-spacing:0;font-size:.82rem;text-transform:none}
 .day{font-size:.75rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--muted);margin:6px 2px -4px}
 .list{background:var(--surface);border-radius:var(--r);overflow:hidden}
@@ -3135,11 +3142,11 @@ function viewList(C){
   // Önce seyahat günleri (en yeni üstte), en altta "Seyahat öncesi" bölümü.
   const isPre = e => (e.kind === 'expense' || e.kind === 'iptal') && phaseOf(e, S) === 'pre';
   // Gün başlığında o günün toplamı (2026-12-05, kullanıcı: "bugün araç kiralama ve Uber; en üstte o günün toplamı yazsın").
-  h += dayGroups(es.filter(e => !isPre(e)).map(e => ({at:e.at, h:rowHtml(e), v:e.kind === 'expense' ? toCents(e) : 0})));
+  h += dayGroups(es.filter(e => !isPre(e)).map(e => ({at:e.at, h:rowHtml(e), v:e.kind === 'expense' ? toCents(e) : 0})), 'ortak');
   const pre = es.filter(isPre);
   if (pre.length){
     const tot = pre.filter(e => e.kind === 'expense').reduce((s, e) => s + tlKurus(e), 0);
-    h += `<div class="day">Seyahat öncesi · ${tlk(tot)}</div><div class="list">${pre.map(rowHtml).join('')}</div>`;
+    h += dayFold('dD_ortak_pre', 'Seyahat öncesi', 0, pre.map(rowHtml).join('')).replace('<span class="dr">', `<span class="dr"><b class="num">${tlk(tot)}</b>`);
   }
   return h;
 }
@@ -9761,11 +9768,17 @@ function myPicture(){
 // 🔒 Kişisel harcamalar (2026-11-27): Harcamalar › Kişisel tarafı. Yalnız bu kişinin özel alanında (SH.solo); seyahat öncesi / seyahatte
 // ayrı. Ortak toplama ve hesaplaşmaya girmez, Kişisel › Özetim'e girer. Ekleme sağ alttaki "+ Kişisel" ile.
 // Satırları güne göre gruplar: başlıkta "N. gün · gün adı" ve günün toplamı (euro). xs: {at, h, v} (v sent), yeniden eskiye.
-function dayGroups(xs){
+// Gün başlığına dokununca o gün kapanır, yine dokununca açılır (2026-12-05, kullanıcı); açık gelir, seçim ekran yenilenince korunur
+// (`openDet`, kimlik `dD_<liste>_<gün>`). key: liste adı (ortak / solo).
+function dayGroups(xs, key = 'x'){
   const G = [];
   for (const x of xs){ const n = tripDay(x.at), dl = n >= 1 ? `${n}. gün · ${dayLabel(x.at)}` : dayLabel(x.at);
-    const g = G[G.length - 1]; if (g && g.dl === dl){ g.rows.push(x.h); g.v += x.v; } else G.push({dl, rows:[x.h], v:x.v}); }
-  return G.map(g => `<div class="day dsum"><span>${g.dl}</span>${g.v ? `<b class="num">${eu(g.v)}</b>` : ''}</div><div class="list">${g.rows.join('')}</div>`).join('');
+    const g = G[G.length - 1]; if (g && g.dl === dl){ g.rows.push(x.h); g.v += x.v; } else G.push({dl, id:`dD_${key}_${isoDay(x.at)}`, rows:[x.h], v:x.v}); }
+  return G.map(g => dayFold(g.id, g.dl, g.v, g.rows.join(''))).join('');
+}
+function dayFold(id, title, v, rows, def = true){
+  const open = openDet[id] === undefined ? def : openDet[id];
+  return `<details class="dgrp" id="${id}" ${open ? 'open' : ''}><summary class="day dsum"><span>${title}</span><span class="dr">${v ? `<b class="num">${eu(v)}</b>` : ''}<i class="chev" aria-hidden="true"></i></span></summary><div class="list">${rows}</div></details>`;
 }
 function soloListHtml(){
   const L = (SH.solo || []).slice().sort((a, c) => c.at - a.at), pre = L.filter(x => phaseOf(x, S) === 'pre'), trip = L.filter(x => phaseOf(x, S) !== 'pre');
@@ -9787,7 +9800,7 @@ function soloListHtml(){
     if (!xs.length && !rs.length) return '';
     const rows = [...xs.map(x => ({at:x.at, h:soloRow(x), v:soloEur(x)})), ...rs.map(r => ({at:r.e.at, h:shareRow(r, byDay), v:r.v}))].sort((a, c) => c.at - a.at), t = sum(xs) + ssum(rs);
     const open = openDet[id] === undefined ? def : openDet[id];
-    return `<details class="more ssec" id="${id}" ${open ? 'open' : ''}><summary><span>${title}</span><b class="num">${eu(t)}</b></summary><div class="inner">${byDay ? dayGroups(rows) : `<div class="list">${rows.map(r => r.h).join('')}</div>`}
+    return `<details class="more ssec" id="${id}" ${open ? 'open' : ''}><summary><span>${title}</span><b class="num">${eu(t)}</b></summary><div class="inner">${byDay ? dayGroups(rows, 'solo') : `<div class="list">${rows.map(r => r.h).join('')}</div>`}
       <div class="wl num"><div><span>Kişisel (${xs.length})</span><span>${eu(sum(xs))}</span></div><div><span>Ortak harcamalardaki payın (${rs.length})</span><span>${eu(ssum(rs))}</span></div><div class="tot"><span>${title} toplam</span><span>${eu(t)}</span></div></div></div></details>`;
   };
   h += `<div class="ssecs">${sec('dSoloPre', 'Seyahat öncesi', pre, shPre, false)}${sec('dSoloTrip', 'Seyahatte', trip, shTrip, true, true)}</div>`;
