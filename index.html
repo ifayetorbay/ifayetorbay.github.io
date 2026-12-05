@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>window.HEYBE_VER = '20261129174314';</script>
-<script src="heybe-web.js?v=20261129174314"></script>
+<script>window.HEYBE_VER = '20261205101021';</script>
+<script src="heybe-web.js?v=20261205101021"></script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -384,6 +384,13 @@ details.why[open]>summary::after{content:" · kapat"}
 .lph>span:not(:nth-child(4n+1)){text-align:right;white-space:nowrap}
 .lph .neg{color:var(--neg);font-weight:700} .lph .pos{color:var(--pos);font-weight:700}
 .lrep{margin-top:12px}
+.solo-tot{background:var(--bg);border-radius:12px;padding:8px 12px;margin-top:8px}
+.lmix{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto);gap:6px 9px;align-items:baseline;font-size:.78rem;background:var(--bg);border-radius:12px;padding:10px 10px;margin-top:8px}
+.lmix b{font-size:.64rem;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);font-weight:700;text-align:right}
+.lmix>span:not(:nth-child(5n+1)){text-align:right;white-space:nowrap}
+.lmix>span:nth-child(5n+1){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.lmix .neg{color:var(--neg)} .lmix .pos{color:var(--pos)} .lmix .k{font-weight:800}
+.lmix .hr{grid-column:1/-1;height:1px;background:var(--line)}
 .dfl{padding:0 12px}
 .dfr{display:flex;flex-direction:column;gap:3px;padding:10px 0;font-size:.86rem}
 .dfr+.dfr{border-top:1px solid var(--line)}
@@ -1555,7 +1562,7 @@ function settle(bal, min = 5){
 }
 
 // İki defterin ödemeleri, aynı yöndeki ikililer için tek satırda: {from, to, tl (kuruş), eur (sent), amt, items, itemsE}.
-// amt: bugünkü TL değeri (tl + eur × Q). Ters yöndekiler ayrı satırda kalır (mahsup yalnız aynı para biriminde yapılır).
+// amt: bugünkü TL değeri (tl + eur × Q). Ters yöndekiler burada ayrı satırda kalır; ekranda netPairs/settleMix iki defteri mahsup eder.
 function mergePlans(pT, pE, Q){
   const rows = pT.map(p => ({...p, tl:p.amt, eur:0, items:p.items || [], itemsE:[]}));
   for (const p of pE){ const r = rows.find(x => x.from === p.from && x.to === p.to);
@@ -1563,6 +1570,43 @@ function mergePlans(pT, pE, Q){
     else rows.push({...p, tl:0, eur:p.amt, items:[], itemsE:p.items || []}); }
   rows.forEach(r => { r.amt = r.tl + Math.round(r.eur * Q); });
   return rows.sort((a, b) => b.amt - a.amt);
+}
+// İki defterin mahsubu (2026-12-05, kullanıcı: "İlker Uğur'a 9.773, Uğur İlker'e 4.171 gönderiyor; birbirinden mahsup edilmesi
+// lazım değil mi?"): aynı ikili arasında biri TL, öteki euro olan ters yönlü iki ödeme tek ödemeye iner. Fark bugünkü kurla (Q,
+// döviz farkı dahil; euro borcunu TL ile ödemekle aynı) hesaplanır ve büyük olan bacağın para biriminde kalır. Gerekçe kalemleri
+// korunur, ters yöndekiler eksi (düşülen) olarak. min: kuruş/sent altı kalıntı.
+function netPairs(rows, Q, min = 100){
+  const out = [], seen = new Set();
+  for (const a of rows){
+    if (seen.has(a)) continue; seen.add(a);
+    const b = rows.find(x => !seen.has(x) && x.from === a.to && x.to === a.from);
+    if (!b){ out.push(a); continue; }
+    seen.add(b);
+    const tl = (a.tl || 0) - (b.tl || 0), eur = (a.eur || 0) - (b.eur || 0), v = tl + Math.round(eur * Q);
+    if (Math.abs(v) < min) continue;
+    const s = v > 0 ? 1 : -1, from = s > 0 ? a.from : a.to, to = s > 0 ? a.to : a.from;
+    let T = tl * s, E = eur * s;
+    if (T < 0 && E > 0){ E = Math.round((E * Q + T) / Q); T = 0; }       // euro bacağı büyük: fark euro
+    else if (E < 0 && T > 0){ T = T + Math.round(E * Q); E = 0; }        // TL bacağı büyük: fark TL
+    const neg = l => (l || []).map(it => ({...it, k:-it.k}));
+    const [P, N] = s > 0 ? [a, b] : [b, a];
+    out.push({from, to, tl:T, eur:E, amt:T + Math.round(E * Q), items:[...(P.items || []), ...neg(N.items)], itemsE:[...(P.itemsE || []), ...neg(N.itemsE)], net:true});
+  }
+  return out.sort((p, q) => q.amt - p.amt);
+}
+// Daha az ödeme, iki defter birlikte (2026-12-05): herkesin bugünkü TL değeriyle kalanı (TL defteri + euro defteri × Q) tek seferde
+// birleştirilir; böylece kimse hem gönderip hem almaz. Ödemenin euro parçası, gönderenin euro borcu ve alanın euro alacağı kadar
+// (ikisi de euroysa euro kalır); kalanı TL. netT kuruş, netE sent; dönen satırlar mergePlans biçiminde.
+function settleMix(netT, netE, Q, min = 100){
+  const v = {}, dE = {}, cE = {};
+  for (const id in netT){ const e = netE[id] || 0; v[id] = netT[id] + Math.round(e * Q); dE[id] = Math.max(0, -e); cE[id] = Math.max(0, e); }
+  return settle(v, min).map(p => {
+    let eur = Math.min(dE[p.from], cE[p.to], Math.floor(p.amt / Q)), tl = p.amt - Math.round(eur * Q);
+    if (eur < 5) eur = 0, tl = p.amt;
+    else if (Math.abs(tl) < min) tl = 0;
+    dE[p.from] -= eur; cE[p.to] -= eur;
+    return {from:p.from, to:p.to, tl, eur, amt:tl + Math.round(eur * Q), items:[], itemsE:[]};
+  }).sort((a, b) => b.amt - a.amt);
 }
 // Bir ödemenin kapattığı parçalar (kaydedilirken bir kez hesaplanır, e.pa). row: o ikilinin açık borcu {tl, eur}; yoksa ödeme kendi
 // para biriminin defterine girer. TL ödemede önce TL borcu, kalanı euro borcu (Q kuruyla); euro ödemede önce euro borcu, kalanı
@@ -2844,17 +2888,23 @@ function totalPlan(st = S){
   // kurunu saklar. Q: euronun bugünkü TL değeri (kur × (1 + döviz farkı)); euro borcunun TL karşılığı bununla gösterilir.
   const lock = st.entries.filter(e => e.kind === 'transfer' && e.total && !e.v2).sort((a,b) => a.at - b.at)[0];
   const R = lock ? lock.rate : st.trip.rate, T = totalParts(st, R), TE = totalPartsE(st), Q = fxQ(st.trip.rate, fxFee(st));
-  const direct = mergePlans(pairPlan(st, R), pairPlanE(st), Q);
-  // Daha az ödeme: borçlar her defterde ayrı birleştirilir (herkesin toplamı aynı). Seyahatin ortak ayarı, varsayılan doğrudan.
-  const short = mergePlans(settle(T.net, 100).map(p => ({...p, items:[]})), settle(TE.net, 5).map(p => ({...p, items:[]})), Q), mode = st.trip.settleMode === 'min' ? 'min' : 'direct';
+  // Defter defter ödemeler (Hesap tablosunun TL ve euro defterleri bunlarla tutar), ekranda ise iki defter mahsup edilmiş hali
+  // (2026-12-05): doğrudan ödemede aynı ikilinin ters yönlü TL ve euro ödemeleri teke iner (netPairs); daha az ödemede herkesin
+  // bugünkü TL değeriyle kalanı birlikte birleştirilir (settleMix), kimse hem gönderip hem almaz.
+  const directB = mergePlans(pairPlan(st, R), pairPlanE(st), Q), direct = netPairs(directB, Q);
+  // Daha az ödeme: herkesin toplamı aynı. Seyahatin ortak ayarı, varsayılan doğrudan.
+  const shortB = mergePlans(settle(T.net, 100).map(p => ({...p, items:[]})), settle(TE.net, 5).map(p => ({...p, items:[]})), Q);
+  const short = settleMix(T.net, TE.net, Q), mode = st.trip.settleMode === 'min' ? 'min' : 'direct';
   // Daha az ödemede gerekçe (2026-11-27): ödeyenin tek ödemesiyse, doğrudan ödemede kime ne gönderip kimden ne alacağıyla açıklanır.
   const diff = planDiff(direct, short, st.people.map(p => p.id));
   short.forEach(p => { const r = diff.find(d => d.id === p.from);
     if (r && short.filter(q => q.from === p.from).length === 1 && !short.some(q => q.to === p.from)) p.mins = r.d; });
   const plan = mode === 'min' ? short : direct;
-  // Kişinin kalan bakiyesi, ekranda görünen ödemelerin toplamıdır (pozitif = alacaklı): net bugünkü TL değeriyle, netT TL, netE euro.
+  // Kişinin kalan bakiyesi, ekranda görünen ödemelerin toplamıdır (pozitif = alacaklı): net bugünkü TL değeriyle. netT TL, netE euro:
+  // defter defter kalan (mahsuptan önce; Hesap tablosunun TL ve euro defterleri bunu gösterir).
   const net = {}, netT = {}, netE = {}; st.people.forEach(p => { net[p.id] = 0; netT[p.id] = 0; netE[p.id] = 0; });
-  plan.forEach(p => { net[p.from] -= p.amt; net[p.to] += p.amt; netT[p.from] -= p.tl; netT[p.to] += p.tl; netE[p.from] -= p.eur; netE[p.to] += p.eur; });
+  plan.forEach(p => { net[p.from] -= p.amt; net[p.to] += p.amt; });
+  (mode === 'min' ? shortB : directB).forEach(p => { netT[p.from] -= p.tl; netT[p.to] += p.tl; netE[p.from] -= p.eur; netE[p.to] += p.eur; });
   const hasE = st.entries.some(e => e.v2 && (e.kind === 'transfer' ? payParts(e).e : v2Cur(e) === 'E'));
   return {R, Q, T, TE, net, netT, netE, plan, mode, direct, short, diff, hasE, nDirect:direct.length, nShort:short.length, locked: !!lock};   // 1 TL ve 5 sent altı kalıntılar yok sayılır
 }
@@ -3266,6 +3316,24 @@ function ledgerDetail(id, x, fm = tlk, zt = 100){
 const hasTL = () => S.entries.some(e => e.kind !== 'iptal' && (!e.v2 || (e.kind === 'transfer' ? payParts(e).t : v2Cur(e) === 'T')));
 // Eski euro kayıtları (hesaplaşma kuruyla çevrilenler) var mı: kur yazısı yalnız o zaman anlamlı.
 const legacyEur = () => S.entries.some(e => !e.v2 && ((e.kind === 'expense' && !e.settleTL) || e.kind === 'kasa' || e.kind === 'kasaout' || (e.kind === 'transfer' && !e.total)));
+// Toplam durum, iki defter birlikte (2026-12-05, kullanıcı: "hesap tablosu hiç değişmiyor; seyahat öncesi şu kadar, seyahatte şu
+// kadar"): kişi başı bugünkü TL değeriyle (euro defteri × Q) seyahat öncesinin farkı (ödediği − payı), seyahattekinin farkı, yapılan
+// ödemeler (gönderdiği − aldığı) ve kalan. Kalan ekrandaki ödemelerden gelir (t.net); iki defterin mahsubundaki kur farkı ve kuruşlar
+// seyahatte satırına yazılır, böylece öncesi + seyahatte + ödemeler = kalan.
+function mixRows(t){
+  const LT = ledgerShown(t, 'T'), LE = t.hasE ? ledgerShown(t, 'E') : null, q = v => Math.round(v * t.Q);
+  return S.people.map(p => {
+    const x = LT[p.id], y = LE ? LE[p.id] : null, PT = ledgerPhases(x, S), PE = y ? ledgerPhases(y, S) : null;
+    const pre = PT.pre.d + (PE ? q(PE.pre.d) : 0), pays = (x.out - x.inn) + (y ? q(y.out - y.inn) : 0), kalan = t.net[p.id] || 0;
+    return {id:p.id, pre, trip:kalan - pays - pre, pays, kalan};
+  });
+}
+function mixTable(t, ids){
+  const R = mixRows(t).filter(r => ids.includes(r.id)), sv = (v, c = '') => Math.abs(v) < 100 ? `<span${c ? ` class="${c}"` : ''}>0</span>` : `<span class="${v < 0 ? 'neg' : 'pos'}${c ? ' ' + c : ''}">${v < 0 ? '−' : '+'}${nf0.format(Math.abs(v) / 100)}</span>`;
+  return `<div class="lmix num"><span></span><b>Öncesi</b><b>Seyahat</b><b>Ödeme</b><b>Kalan</b>`
+    + R.map(r => `<span>${emojiOf(r.id)} ${esc(rawName(r.id))}</span>${sv(r.pre)}${sv(r.trip)}${sv(r.pays)}${sv(r.kalan, 'k')}`).join('')
+    + `</div><p class="lnote num">₺, bugünkü kurla (1 € = ${nf4.format(t.Q)} ₺, euro defteri dahil). Artı alacak, eksi borç. Öncesi ve Seyahat: ödediği − payı; Ödeme: gönderdiği − aldığı; Kalan = üçünün toplamı, aşağıdaki ödemelerle aynı.</p>`;
+}
 function ledgerCard(t, C){
   if (!S.entries.some(e => e.kind === 'expense')) return '';
   // Geziye katılmayanın telefonunda yalnız kendi satırı (rakamlar bütün kayıtlarla, herkesinkiyle aynı).
@@ -3274,13 +3342,14 @@ function ledgerCard(t, C){
     const L = ledgerShown(t, cur), fm = cur === 'T' ? tlk : eu, zt = cur === 'T' ? 100 : 5;
     const tot = ids.reduce((s, id) => s + L[id].share, 0), give = ids.reduce((s, id) => s + Math.max(0, -L[id].net), 0);
     const kasaNote = cur === 'T' && C && C.kasaLeft > 0 && legacyKasa() && ids.includes(S.trip.holder) ? ` · Kasada kalan ${eu(C.kasaLeft)}, kasayı tutan ${nm(S.trip.holder)} kişisinde; hesaba dahil.` : '';
-    const head = !both ? '' : cur === 'T' ? '<h3 class="lsec">₺ TL defteri</h3>' : '<h3 class="lsec">💶 Euro defteri</h3>';
+    const head = !both ? '' : cur === 'T' ? '<h3 class="lsec">₺ TL defteri · mahsuptan önce</h3>' : '<h3 class="lsec">💶 Euro defteri · mahsuptan önce</h3>';
     const eurNote = cur === 'E' ? `<br>Euro harcamalarının borcu euro olarak durur; TL ile ödenirse ödeme gününün kuru + %${feeTxt(fxFee())} farkla çevrilir (bugün 1 € = ${nf4.format(t.Q)} ₺), euroyla ödenirse tam euro.` : '';
     return head + `<div class="ledg">${ids.map(id => `<details id="dL${cur}_${id}" ${openDet['dL' + cur + '_' + id] ? 'open' : ''}>${ledgerRow(id, L[id], fm, zt)}<div class="lgd">${ledgerDetail(id, L[id], fm, zt)}</div></details>`).join('')}</div>
       ${lf ? (eurNote ? `<p class="lnote num">${eurNote.replace(/^<br>/, '')}</p>` : '') : `<p class="lnote num">Payların toplamı = bütün harcamalar: ${fm(tot)} ✓ · Gönderilecek = alınacak: ${fm(give)} ✓${kasaNote}${eurNote}</p>`}`;
   };
   return `<section class="card ledgcard"><div class="lhead" data-hhost><h2>📋 Hesap tablosu${help('ledger')}</h2><span class="note num">${lf ? 'yalnız sen' : 'herkes'}${legacyEur() ? ` · ${settleRateText(t.R)}` : ''}</span></div>
-    ${hasTL() ? sec('T') : ''}${t.hasE ? sec('E') : ''}<p class="lnote">${lf ? 'Satırına dokun: payın nereden geliyor, ne ödedin, ne gönderdin.' : 'Kişiye dokun: payı nereden geliyor, ne ödedi, ne gönderdi.'}</p>
+    ${both ? `<h3 class="lsec">🧮 Toplam durum · iki defter birlikte</h3>${mixTable(t, ids)}<p class="lnote">Aşağıdaki TL ve euro defterleri ayrı ayrıdır: seyahatteki euro harcamaları (kartla ödenenler dahil) euro defterine yazılır, TL defteri bu yüzden çoğunlukla seyahat öncesini gösterir. Asıl kalan yukarıdaki toplamdır.</p>` : ''}
+    ${hasTL() ? sec('T') : ''}${t.hasE ? sec('E') : ''}<p class="lnote">${lf ?'Satırına dokun: payın nereden geliyor, ne ödedin, ne gönderdin.' : 'Kişiye dokun: payı nereden geliyor, ne ödedi, ne gönderdi.'}</p>
     ${lf ? '' : `<div class="two lrep"><button class="btn" data-act="pdf">📄 PDF indir</button><button class="btn" data-act="xlsx">📊 Excel indir</button></div>
     <p class="lnote">PDF'te bu tablo, kim kime şeması ve kişi kartları; Excel'de formüllü hesap tablosu ve paylar.</p>`}</section>`;
 }
@@ -3311,7 +3380,7 @@ function viewSettle(C){
   const sLy = z ? 'sevinc' : b > 0 ? 'hesap' : 'dusunme';
   let h = leftNote() + `<section class="hero hero-ly"><div class="hero-row"><div><div class="lbl">${emojiOf(S.me)} ${nm(S.me)} · senin durumun</div>
     <div class="big num">${z ? 'Denk ✓' : tlk(Math.abs(b))}</div>
-    <div class="eur num">${z ? 'Göndereceğin ya da alacağın bir şey yok' : `${b < 0 ? 'göndereceksin' : 'alacaksın'}${netE[S.me] ? ` · ${eu(Math.abs(netE[S.me]))} euro borcu bugünkü kurla dahil` : ` · ≈ ${eu(Math.round(Math.abs(b) / R))}`}`}</div></div>
+    <div class="eur num">${z ? 'Göndereceğin ya da alacağın bir şey yok' : `${b < 0 ? 'göndereceksin' : 'alacaksın'}${netE[S.me] ? ` · ${eu(Math.abs(netE[S.me]))} euro ${netE[S.me] < 0 ? 'borcun' : 'alacağın'} bugünkü kurla dahil` : ` · ≈ ${eu(Math.round(Math.abs(b) / R))}`}`}</div></div>
     <div class="hero-mascot">${leyo(sLy, 'l', 'Leyo')}</div></div>
     ${math ? `<div class="me">${math}</div>` : ''}</section>`;
   h += changeCard() + refundCard();
@@ -3323,6 +3392,8 @@ function viewSettle(C){
   if (!plan.length) h += `<div class="done leyo-empty">${leyo('sevinc', 'm')}<span>Hesaplar tertemiz ✨<br>Kimsenin kimseye borcu yok.</span></div>`;
   else if (!mine.length) h += `<div class="done leyo-empty">${leyo('hesap', 'm')}<span>Senin hesabın denk 👌<br>Göndereceğin ya da alacağın bir şey yok.</span></div>`;
   else h += mine.map(([p, i]) => payHtml(p, i, R, Q)).join('');
+  // Diğerlerinin ödemeleri hemen altında (2026-12-05, kullanıcı: "diğerlerinin ödemelerini çok aşağıda görüyoruz, benim altıma al").
+  if (others.length && !meLeft()) h += `<h3 class="lsec">Diğerlerinin ödemeleri (${others.length})</h3>${others.map(([p, i]) => payHtml(p, i, R, Q)).join('')}`;
   // Doğrudan yöntemdeyken, ödeme sayısı gerçekten azalıyorsa açıklamalı öneri kutusu.
   if (mode !== 'min' && nShort < nDirect && canSetMode() && !meLeft()) h += `<div class="callout"><b>💡 ${nDirect} yerine ${nShort} ödemeyle de kapanabilir</b>
     <span>Borçlar birleştirilir: daha az havale yapılır, herkesin toplam tutarı aynı kalır; sadece <b>kime</b> gönderileceği değişir. Seçim herkes için geçerlidir.</span>
@@ -3330,8 +3401,6 @@ function viewSettle(C){
   if (!locked) h += `<button class="link" data-act="rate">${rateBusy ? 'Kur güncelleniyor…' : 'Kuru güncelle'}</button>`;
   h += `</section>`;
   h += ledgerCard(t, C) + (meLeft() ? '' : diffCard(t));
-  if (others.length && !meLeft()) h += `<details class="more" id="dOthers" ${openDet.dOthers ? 'open' : ''}><summary>Diğerlerinin ödemeleri (${others.length})</summary><div class="inner"><div class="list">`
-    + others.map(([p, i]) => payHtml(p, i, R, Q)).join('') + `</div></div></details>`;
 
   const payments = VE().filter(e => e.kind === 'transfer').sort((a, b) => a.at - b.at);
   if (payments.length) h += `<details class="more" id="dKalem" ${openDet.dKalem ? 'open' : ''}><summary>Yapılan ödemeler (${payments.length})</summary><div class="inner">`
@@ -9637,17 +9706,31 @@ function myPicture(){
 // ayrı. Ortak toplama ve hesaplaşmaya girmez, Kişisel › Özetim'e girer. Ekleme sağ alttaki "+ Kişisel" ile.
 function soloListHtml(){
   const L = (SH.solo || []).slice().sort((a, c) => c.at - a.at), pre = L.filter(x => phaseOf(x, S) === 'pre'), trip = L.filter(x => phaseOf(x, S) !== 'pre');
-  const sum = a => a.reduce((t, x) => t + soloEur(x), 0), tot = sum(L);
-  let h = `<section class="hero hero-ly solo-hero"><div class="hero-row"><div><div class="lbl">🔒 Kişisel harcamaların</div>
-      <div class="big num">${eu(tot)}</div><div class="eur num">bugünkü kurla ${tl(tot)}</div>
-      ${pre.length && trip.length ? `<div class="eur num">Öncesi ${eu(sum(pre))} · Gezi ${eu(sum(trip))}</div>` : ''}</div>
+  // Seyahatteki ortak harcamalardan senin payın (2026-12-05, kullanıcı: "Loca obsession kahvaltıyı Uğur ödemiş, üçe bölünmüş; benim
+  // kişisel sekmemde 43,60/3 yazılsın, sonra toplamı"): yalnız gösterim; kayıt ortak defterde kalır, dokununca ortak kayıt açılır.
+  const sh = myPicture().shares.filter(r => r.ph !== 'pre' && r.v), shT = sh.reduce((t, r) => t + r.v, 0);
+  const sum = a => a.reduce((t, x) => t + soloEur(x), 0), tot = sum(L), all = tot + shT, tripT = sum(trip) + shT;
+  let h = `<section class="hero hero-ly solo-hero"><div class="hero-row"><div><div class="lbl">${shT ? '🔒 Sana düşen harcamalar' : '🔒 Kişisel harcamaların'}</div>
+      <div class="big num">${eu(all)}</div><div class="eur num">bugünkü kurla ${tl(all)}</div>
+      ${shT ? `<div class="eur num">Kişisel ${eu(tot)} · Ortak payın ${eu(shT)}</div>` : ''}
+      ${pre.length && (trip.length || shT) ? `<div class="eur num">Öncesi ${eu(sum(pre))} · Gezi ${eu(tripT)}</div>` : ''}</div>
       <div class="hero-mascot">${leyo('fis', 'l', 'Leyo')}</div></div>
-    <div class="me">Yalnız sen görürsün. Seyahatin toplamına ve hesaplaşmaya girmez; Kişisel › Özetim'deki toplamına girer.</div></section>`;
-  if (!L.length) return h + `<div class="card done leyo-empty">${leyo('fis', 'm')}<span>Kendi uçak biletin, kahven, taksin gibi bölüşülmeyen harcamaları sağ alttaki <b>+ Kişisel</b> ile ekle. Arkadaşların görmez.</span></div>`;
-  if (trip.length) h += `<div class="day">Seyahatte · ${eu(sum(trip))}</div><div class="list">${trip.map(soloRow).join('')}</div>`;
+    <div class="me">Kişisel harcamaları yalnız sen görürsün; seyahatin toplamına ve hesaplaşmaya girmez. Ortak paylar bilgi için burada; hesabı Hesap sekmesinde.</div></section>`;
+  if (!L.length && !shT) return h + `<div class="card done leyo-empty">${leyo('fis', 'm')}<span>Kendi uçak biletin, kahven, taksin gibi bölüşülmeyen harcamaları sağ alttaki <b>+ Kişisel</b> ile ekle. Arkadaşların görmez.</span></div>`;
+  if (trip.length || shT){
+    const rows = [...trip.map(x => ({at:x.at, h:soloRow(x)})), ...sh.map(r => ({at:r.e.at, h:shareRow(r)}))].sort((a, c) => c.at - a.at);
+    h += `<div class="day">Seyahatte · ${eu(tripT)}</div><div class="list">${rows.map(r => r.h).join('')}</div>`
+      + (shT ? `<div class="wl num solo-tot"><div><span>Kişisel</span><span>${eu(sum(trip))}</span></div><div><span>Ortak harcamalardaki payın (${sh.length})</span><span>${eu(shT)}</span></div><div class="tot"><span>Seyahatte toplam</span><span>${eu(tripT)}</span></div></div>` : '');
+  }
   if (pre.length) h += `<div class="day">Seyahat öncesi · ${eu(sum(pre))}</div><div class="list">${pre.map(soloRow).join('')}</div>`;
-  return h + `<p class="hint">Düzenlemek için dokun; silmek için satırı sağa ya da sola kaydır.</p>`;
+  return h + `<p class="hint">Düzenlemek için dokun; kişisel kaydı silmek için satırı sağa ya da sola kaydır. 👥 işaretliler ortak harcamalardaki payın.</p>`;
 }
+// Ortak harcamadaki payın satırı (Kişisel listede): kim ödedi, toplam ÷ kişi sayısı, senin payın.
+function shareRow(r){ const e = r.e, c = catById(e.cat), n = (e.among || []).length;
+  const who = e.paidBy === 'kasa' ? 'kasadan' : e.paidBy === S.me ? 'sen ödedin' : `${rawName(e.paidBy)} ödedi`;
+  const div = e.weights ? `${money(e.amount, e.cur)} · ağırlıklı pay` : `${money(e.amount, e.cur)} ÷ ${n}`;
+  return `<button class="row solo share" data-edit="${e.id}"><span class="ic cat-${c.id}" title="${c.name}">${catSvg(c.id)}</span>
+    <span class="mid"><span class="d">👥 ${esc(e.desc)}</span><span class="m">${dayLabel(e.at)} · ${esc(who)} · ${div}</span></span><span class="amt num"><b>${eu(r.v)}</b><small>payın</small></span></button>`; }
 function soloRow(x){ const c = catById(x.cat);
   return `<div class="swr"><button class="swdel l" data-delsolo="${x.id}" tabindex="-1">Sil</button><button class="swdel r" data-delsolo="${x.id}" tabindex="-1">Sil</button><button class="row solo" data-solo="${x.id}"><span class="ic cat-${c.id}" title="${c.name}">${catSvg(c.id)}</span>
     <span class="mid"><span class="d">${esc(x.desc)}</span><span class="m">${dayLabel(x.at)} · ${c.name}</span></span><span class="amt num"><b>${money(x.amount, x.cur)}</b>${x.cur === 'EUR' ? '' : `<small>${eu(soloEur(x))}</small>`}</span></button></div>`; }
@@ -9933,7 +10016,9 @@ function ozFairW(t){
   const max = Math.max(1, ...rows.map(r => Math.abs(r.g)));
   return `<section class="ozw"><div class="ozw-h"><span>⚖️ Kim ne ödedi · ödediği − payı</span></div>`
     + rows.map(({p, g}) => `<div class="fr"><button type="button" class="link plink" data-person="${p.id}">${emojiOf(p.id)} ${esc(p.name)}${p.id === S.me ? ' (sen)' : ''}</button><span class="fr-t"><i class="${g >= 0 ? 'pos' : 'neg'}" style="width:${(Math.abs(g) * 50 / max).toFixed(1)}%;${g >= 0 ? 'left' : 'right'}:50%"></i></span><b class="num ${Math.abs(g) < 100 ? '' : g > 0 ? 'pos' : 'neg'}">${Math.abs(g) < 100 ? '0' : (g > 0 ? '+' : '−') + tlk(Math.abs(g))}</b></div>`).join('')
-    + `<span class="mut">Artı: payından fazla ödedi; eksi: payından az. Yapılan ödemelerden önceki durum; kalan Hesap'ta.</span></section>`;
+    + `<span class="mut">Artı: payından fazla ödedi; eksi: payından az. Yapılan ödemelerden önceki durum.</span>`
+    // Seyahat öncesi / seyahatte / ödemeler / kalan (2026-12-05, kullanıcı: "seyahat öncesi şu kadar, seyahatte şu kadar; Özet'te de").
+    + `<div class="ozw-h" style="margin-top:10px"><span>🧮 Öncesi · seyahatte · kalan</span></div>${mixTable(t, S.people.map(p => p.id))}</section>`;
 }
 // Kişisel cüzdan: kişisel harcamalar ve alışveriş (tax-free sonrası) toplamı; hediye listesi ayrı satır, toplama girmez.
 function ozWalletW(M){
