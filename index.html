@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>window.HEYBE_VER = '20261205101359';</script>
-<script src="heybe-web.js?v=20261205101359"></script>
+<script>window.HEYBE_VER = '20261205113214';</script>
+<script src="heybe-web.js?v=20261205113214"></script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -387,6 +387,26 @@ details.why[open]>summary::after{content:" · kapat"}
 .ssecs{display:flex;flex-direction:column;gap:10px;margin-top:12px}
 .ssec>summary b{color:var(--ink);margin-left:auto;margin-right:8px}
 .ssec>summary span{color:var(--ink);font-weight:700}
+.lview{margin:10px 0 2px;height:38px}
+.lview button{flex:1;padding:0 6px;font-size:.82rem;white-space:nowrap}
+.lvnote{margin-top:6px}
+.lmx{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.lmx-c{background:var(--bg);border-radius:14px}
+.lmx-c>summary{list-style:none;cursor:pointer;padding:12px 12px 10px;display:flex;flex-direction:column;gap:8px}
+.lmx-c>summary::-webkit-details-marker{display:none}
+.lmx-f{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.lmx-s{display:flex;flex-direction:column;min-width:0;background:var(--surface);border-radius:10px;padding:6px 8px}
+.lmx-s small{font-size:.62rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lmx-s b{font-size:.9rem;white-space:nowrap}
+.lmx-cur{font-size:.74rem;color:var(--muted)}
+.lmx .neg{color:var(--neg)} .lmx .pos{color:var(--pos)}
+.lmx-d{padding:0 12px 12px;display:flex;flex-direction:column;gap:2px}
+.lmx-l{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line)}
+.lmx-l span{display:flex;flex-direction:column}
+.lmx-l small{font-size:.7rem;color:var(--muted)}
+.lmx-l.tot{font-weight:800;border-top:2px solid var(--ink)}
+.lmx-x{margin-top:8px;background:var(--surface);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;font-size:.8rem}
+.lmx-go{display:flex;gap:14px;flex-wrap:wrap;margin-top:2px}
 .lmix{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto);gap:6px 9px;align-items:baseline;font-size:.78rem;background:var(--bg);border-radius:12px;padding:10px 10px;margin-top:8px}
 .lmix b{font-size:.64rem;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);font-weight:700;text-align:right}
 .lmix>span:not(:nth-child(5n+1)){text-align:right;white-space:nowrap}
@@ -3240,10 +3260,11 @@ function phaseText(P, fm = tlk, zt = 100){
   if (!a) return '';
   return b ? `Seyahat öncesi ${sg(P.pre.d)} · seyahatte ${sg(P.trip.d)}` : `Tamamı seyahat öncesinden (${sg(P.pre.d)})`;
 }
-function ledgerRow(id, x, fm = tlk, zt = 100){
+function ledgerRow(id, x, fm = tlk, zt = 100, bk = false){
   const tlk = fm, b = x.net, g = x.gross, z = Math.abs(b) < zt, debt = g < 0, need = Math.abs(g);
   const done = Math.max(0, debt ? x.out - x.inn : x.inn - x.out), pct = need < zt ? 1 : Math.min(1, done / need);
-  const pill = z ? '<span class="lgp ok">Denk ✓</span>' : b < 0 ? `<span class="lgp give">${tlk(-b)} gönderecek</span>` : `<span class="lgp get">${tlk(b)} alacak</span>`;
+  // bk: iki defter varken tek defterin satırı; asıl kalan Toplam'da olduğundan "gönderecek" yerine "bu defterde borç".
+  const pill = z ? '<span class="lgp ok">Denk ✓</span>' : b < 0 ? `<span class="lgp give">${tlk(-b)} ${bk ? 'bu defterde borç' : 'gönderecek'}</span>` : `<span class="lgp get">${tlk(b)} ${bk ? 'bu defterde alacak' : 'alacak'}</span>`;
   const sub = need < zt ? 'Payı kadar ödedi' : debt ? `Borcu ${tlk(need)} · gönderdi ${tlk(done)}` : `Alacağı ${tlk(need)} · aldı ${tlk(done)}`;
   return `<summary><span class="lgh"><span class="n">${nmE(id)}${id === S.me ? ' <small class="hint">(sen)</small>' : ''}</span>${pill}</span>
     <span class="lgbar"><i style="width:${Math.round(pct * 100)}%"></i></span><span class="lgs num"><span>${sub}</span><span>%${Math.round(pct * 100)}</span></span>${(ph => ph ? `<span class="lgph num">${ph}</span>` : '')(phaseText(ledgerPhases(x, S), fm, zt))}</summary>`;
@@ -3327,7 +3348,7 @@ function mixRows(t){
   return S.people.map(p => {
     const x = LT[p.id], y = LE ? LE[p.id] : null, PT = ledgerPhases(x, S), PE = y ? ledgerPhases(y, S) : null;
     const pre = PT.pre.d + (PE ? q(PE.pre.d) : 0), pays = (x.out - x.inn) + (y ? q(y.out - y.inn) : 0), kalan = t.net[p.id] || 0;
-    return {id:p.id, pre, trip:kalan - pays - pre, pays, kalan};
+    return {id:p.id, pre, trip:kalan - pays - pre, pays, kalan, out:x.out + (y ? q(y.out) : 0), inn:x.inn + (y ? q(y.inn) : 0), bt:x.net, be:y ? y.net : 0};
   });
 }
 function mixTable(t, ids){
@@ -3335,6 +3356,40 @@ function mixTable(t, ids){
   return `<div class="lmix num"><span></span><b>Öncesi</b><b>Seyahat</b><b>Ödeme</b><b>Kalan</b>`
     + R.map(r => `<span>${emojiOf(r.id)} ${esc(rawName(r.id))}</span>${sv(r.pre)}${sv(r.trip)}${sv(r.pays)}${sv(r.kalan, 'k')}`).join('')
     + `</div><p class="lnote num">₺, bugünkü kurla (1 € = ${nf4.format(t.Q)} ₺, euro defteri dahil). Artı alacak, eksi borç. Öncesi ve Seyahat: ödediği − payı; Ödeme: gönderdiği − aldığı; Kalan = üçünün toplamı, aşağıdaki ödemelerle aynı.</p>`;
+}
+// Hesap tablosunun sade, birleşik görünümü (2026-12-05, kullanıcı: "euro ve TL defterini birleştirerek, üçünü de sade bir
+// tasarımla; bakan karıştırmasın"): üstte Toplam | ₺ TL | € Euro geçişi (`ledgV`, bu telefonda `heybe-ledgview`), varsayılan Toplam.
+// Toplam: kişi başı tek kart; büyük harfle kalan (ödemelerle aynı), altında üç adım (öncesi, seyahatte, ödemeler) ve para birimine
+// göre iki defterin kalanı; dokununca adım adım hesap. Defter görünümleri eskisi gibi ("mahsuptan önce").
+let ledgV = null;
+function ledgView(){ if (ledgV === null){ try { ledgV = localStorage.getItem('heybe-ledgview') || 'mix'; } catch(_) { ledgV = 'mix'; } } return ledgV; }
+function mixCards(t, ids){
+  const R = mixRows(t).filter(r => ids.includes(r.id)), z = v => Math.abs(v) < 100;
+  const sg = v => z(v) ? '0' : (v < 0 ? '−' : '+') + nf0.format(Math.abs(v) / 100);
+  const cls = v => z(v) ? '' : v < 0 ? 'neg' : 'pos';
+  const step = (lbl, v, sub) => `<span class="lmx-s"><small>${lbl}</small><b class="num ${cls(v)}">${sg(v)}</b>${sub ? `<i>${sub}</i>` : ''}</span>`;
+  const line = (l, v, sub = '', tot = false) => `<div class="lmx-l${tot ? ' tot' : ''}"><span>${l}${sub ? `<small>${sub}</small>` : ''}</span><b class="num ${cls(v)}">${sg(v)} ₺</b></div>`;
+  return `<div class="lmx">${R.map(r => {
+    const pill = z(r.kalan) ? '<span class="lgp ok">Denk ✓</span>' : r.kalan < 0 ? `<span class="lgp give">${tlk(-r.kalan)} gönderecek</span>` : `<span class="lgp get">${tlk(r.kalan)} alacak</span>`;
+    const be = Math.abs(r.be) >= 5, bt = Math.abs(r.bt) >= 100;
+    const cur = [bt ? `₺ defteri ${sg(r.bt)} ₺` : '', be ? `€ defteri ${r.be < 0 ? '−' : '+'}${eu(Math.abs(r.be))}` : ''].filter(Boolean).join(' · ');
+    return `<details class="lmx-c" id="dLM_${r.id}" ${openDet['dLM_' + r.id] ? 'open' : ''}><summary>
+      <span class="lgh"><span class="n">${nmE(r.id)}${r.id === S.me ? ' <small class="hint">(sen)</small>' : ''}</span>${pill}</span>
+      <span class="lmx-f">${step('Öncesi', r.pre)}${step('Seyahatte', r.trip)}${step('Ödemeler', r.pays)}</span>
+      ${cur ? `<span class="lmx-cur num">${cur}</span>` : ''}</summary>
+      <div class="lmx-d">
+        ${line('Seyahat öncesi', r.pre, 'harcamalarda ödediği − payı')}
+        ${line('Seyahatte', r.trip, 'harcamalarda ödediği − payı')}
+        ${r.out >= 100 ? line('Gönderdiği', r.out, 'yaptığı ödemeler borcundan düşer') : ''}
+        ${r.inn >= 100 ? line('Aldığı', -r.inn, 'aldığı para alacağından düşer') : ''}
+        ${line(z(r.kalan) ? 'Kalan · denk' : r.kalan < 0 ? 'Kalan · gönderecek' : 'Kalan · alacak', r.kalan, '', true)}
+        ${bt || be ? `<div class="lmx-x num"><b>Para birimine göre</b>
+          ${bt ? `<span>₺ TL defteri: <b class="${cls(r.bt)}">${sg(r.bt)} ₺</b></span>` : ''}
+          ${be ? `<span>€ Euro defteri: <b class="${cls(r.be)}">${r.be < 0 ? '−' : '+'}${eu(Math.abs(r.be))}</b> × ${nf4.format(t.Q)} = ${sg(Math.round(r.be * t.Q))} ₺</span>` : ''}
+          ${bt && be ? `<span>İkisi birbirinden düşülür (mahsup): <b class="${cls(r.kalan)}">${sg(r.kalan)} ₺</b></span>` : ''}
+          <span class="lmx-go">${bt ? '<button class="btn sm" data-act="ledgview" data-v="T">₺ defterini aç ›</button>' : ''}${be ? '<button class="btn sm" data-act="ledgview" data-v="E">€ defterini aç ›</button>' : ''}</span></div>` : ''}
+      </div></details>`; }).join('')}</div>
+    <p class="lnote num">Tutarlar ₺, bugünkü kurla (1 € = ${nf4.format(t.Q)} ₺, %${feeTxt(fxFee())} döviz farkı dahil). Artı alacak, eksi borç. Öncesi + Seyahatte + Ödemeler = kişinin etiketindeki kalan; Hesaplaşma'daki ödemelerle aynıdır. Dokununca adım adım açılır.</p>`;
 }
 function ledgerCard(t, C){
   if (!S.entries.some(e => e.kind === 'expense')) return '';
@@ -3344,14 +3399,16 @@ function ledgerCard(t, C){
     const L = ledgerShown(t, cur), fm = cur === 'T' ? tlk : eu, zt = cur === 'T' ? 100 : 5;
     const tot = ids.reduce((s, id) => s + L[id].share, 0), give = ids.reduce((s, id) => s + Math.max(0, -L[id].net), 0);
     const kasaNote = cur === 'T' && C && C.kasaLeft > 0 && legacyKasa() && ids.includes(S.trip.holder) ? ` · Kasada kalan ${eu(C.kasaLeft)}, kasayı tutan ${nm(S.trip.holder)} kişisinde; hesaba dahil.` : '';
-    const head = !both ? '' : cur === 'T' ? '<h3 class="lsec">₺ TL defteri · mahsuptan önce</h3>' : '<h3 class="lsec">💶 Euro defteri · mahsuptan önce</h3>';
+    const head = '';
     const eurNote = cur === 'E' ? `<br>Euro harcamalarının borcu euro olarak durur; TL ile ödenirse ödeme gününün kuru + %${feeTxt(fxFee())} farkla çevrilir (bugün 1 € = ${nf4.format(t.Q)} ₺), euroyla ödenirse tam euro.` : '';
-    return head + `<div class="ledg">${ids.map(id => `<details id="dL${cur}_${id}" ${openDet['dL' + cur + '_' + id] ? 'open' : ''}>${ledgerRow(id, L[id], fm, zt)}<div class="lgd">${ledgerDetail(id, L[id], fm, zt)}</div></details>`).join('')}</div>
+    return head + `<div class="ledg">${ids.map(id => `<details id="dL${cur}_${id}" ${openDet['dL' + cur + '_' + id] ? 'open' : ''}>${ledgerRow(id, L[id], fm, zt, both)}<div class="lgd">${ledgerDetail(id, L[id], fm, zt)}</div></details>`).join('')}</div>
       ${lf ? (eurNote ? `<p class="lnote num">${eurNote.replace(/^<br>/, '')}</p>` : '') : `<p class="lnote num">Payların toplamı = bütün harcamalar: ${fm(tot)} ✓ · Gönderilecek = alınacak: ${fm(give)} ✓${kasaNote}${eurNote}</p>`}`;
   };
-  return `<section class="card ledgcard"><div class="lhead" data-hhost><h2>📋 Hesap tablosu${help('ledger')}</h2><span class="note num">${lf ? 'yalnız sen' : 'herkes'}${legacyEur() ? ` · ${settleRateText(t.R)}` : ''}</span></div>
-    ${both ? `<h3 class="lsec">🧮 Toplam durum · iki defter birlikte</h3>${mixTable(t, ids)}<p class="lnote">Aşağıdaki TL ve euro defterleri ayrı ayrıdır: seyahatteki euro harcamaları (kartla ödenenler dahil) euro defterine yazılır, TL defteri bu yüzden çoğunlukla seyahat öncesini gösterir. Asıl kalan yukarıdaki toplamdır.</p>` : ''}
-    ${hasTL() ? sec('T') : ''}${t.hasE ? sec('E') : ''}<p class="lnote">${lf ?'Satırına dokun: payın nereden geliyor, ne ödedin, ne gönderdin.' : 'Kişiye dokun: payı nereden geliyor, ne ödedi, ne gönderdi.'}</p>
+  const v = both ? ledgView() : 'mix', segB = (k, l) => `<button data-act="ledgview" data-v="${k}" aria-pressed="${v === k}">${l}</button>`;
+  return `<section class="card ledgcard"><div class="lhead" data-hhost><h2>📋 Hesap tablosu${help('ledger')}</h2><span class="note num">${lf ? 'yalnız sen' : 'herkes'}${legacyEur() && (!both || v === 'T') ? ` · ${settleRateText(t.R)}` : ''}</span></div>
+    ${both ? `<div class="seg lview">${segB('mix', '🧮 Toplam')}${segB('T', '₺ TL defteri')}${segB('E', '€ Euro defteri')}</div>
+      <p class="lnote lvnote">${v === 'mix' ? 'İki defter birlikte: herkesin asıl kalanı.' : v === 'T' ? 'Yalnız TL harcamaları ve TL ödemeleri (çoğu seyahat öncesi). Asıl kalan için 🧮 Toplam.' : 'Yalnız euro (ve diğer döviz) harcamaları; seyahatteki kartla ödenenler burada. Asıl kalan için 🧮 Toplam.'}</p>` : ''}
+    ${both && v === 'mix' ? mixCards(t, ids) : both ? sec(v) : (hasTL() ? sec('T') : '') + (t.hasE ? sec('E') : '')}<p class="lnote">${lf ?'Satırına dokun: payın nereden geliyor, ne ödedin, ne gönderdin.' : 'Kişiye dokun: payı nereden geliyor, ne ödedi, ne gönderdi.'}</p>
     ${lf ? '' : `<div class="two lrep"><button class="btn" data-act="pdf">📄 PDF indir</button><button class="btn" data-act="xlsx">📊 Excel indir</button></div>
     <p class="lnote">PDF'te bu tablo, kim kime şeması ve kişi kartları; Excel'de formüllü hesap tablosu ve paylar.</p>`}</section>`;
 }
@@ -12910,6 +12967,7 @@ document.addEventListener('click', ev => {
     case 'toggleweights': form.showW = !form.showW; drawSheetKeep(); break;
     case 'scan': scanReceipt(); break;
     case 'sharestory': shareStory(); break;
+    case 'ledgview': ledgV = d.v || 'mix'; try { localStorage.setItem('heybe-ledgview', ledgV); } catch(_) {} render(); break;
     case 'pdf': if (meLeft()) { toast('Ortak rapor gezide olanlar için; senin için 🧳 Gezi raporu var (Özet › Raporlar).'); break; } exportPdf(); break;
     case 'album': openSheet({mode:'album'}); break;
     case 'albundo': albUndo(); break;
