@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>window.HEYBE_VER = '20261205101021';</script>
-<script src="heybe-web.js?v=20261205101021"></script>
+<script>window.HEYBE_VER = '20261205101359';</script>
+<script src="heybe-web.js?v=20261205101359"></script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -384,7 +384,9 @@ details.why[open]>summary::after{content:" · kapat"}
 .lph>span:not(:nth-child(4n+1)){text-align:right;white-space:nowrap}
 .lph .neg{color:var(--neg);font-weight:700} .lph .pos{color:var(--pos);font-weight:700}
 .lrep{margin-top:12px}
-.solo-tot{background:var(--bg);border-radius:12px;padding:8px 12px;margin-top:8px}
+.ssecs{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.ssec>summary b{color:var(--ink);margin-left:auto;margin-right:8px}
+.ssec>summary span{color:var(--ink);font-weight:700}
 .lmix{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto);gap:6px 9px;align-items:baseline;font-size:.78rem;background:var(--bg);border-radius:12px;padding:10px 10px;margin-top:8px}
 .lmix b{font-size:.64rem;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);font-weight:700;text-align:right}
 .lmix>span:not(:nth-child(5n+1)){text-align:right;white-space:nowrap}
@@ -9706,24 +9708,28 @@ function myPicture(){
 // ayrı. Ortak toplama ve hesaplaşmaya girmez, Kişisel › Özetim'e girer. Ekleme sağ alttaki "+ Kişisel" ile.
 function soloListHtml(){
   const L = (SH.solo || []).slice().sort((a, c) => c.at - a.at), pre = L.filter(x => phaseOf(x, S) === 'pre'), trip = L.filter(x => phaseOf(x, S) !== 'pre');
-  // Seyahatteki ortak harcamalardan senin payın (2026-12-05, kullanıcı: "Loca obsession kahvaltıyı Uğur ödemiş, üçe bölünmüş; benim
-  // kişisel sekmemde 43,60/3 yazılsın, sonra toplamı"): yalnız gösterim; kayıt ortak defterde kalır, dokununca ortak kayıt açılır.
-  const sh = myPicture().shares.filter(r => r.ph !== 'pre' && r.v), shT = sh.reduce((t, r) => t + r.v, 0);
-  const sum = a => a.reduce((t, x) => t + soloEur(x), 0), tot = sum(L), all = tot + shT, tripT = sum(trip) + shT;
+  // Ortak harcamalardan senin payın (2026-12-05, kullanıcı: "Loca obsession kahvaltıyı Uğur ödemiş, üçe bölünmüş; benim kişisel
+  // sekmemde 43,60/3 yazılsın, sonra toplamı"; aynı gün: "seyahat öncesi de olsun, en üstte açılır kapanır"): yalnız gösterim; kayıt
+  // ortak defterde kalır, dokununca ortak kayıt açılır. Bölümler açılır kapanır: Seyahat öncesi üstte (kapalı), Seyahatte açık.
+  const S0 = myPicture().shares.filter(r => r.v), shPre = S0.filter(r => r.ph === 'pre'), shTrip = S0.filter(r => r.ph !== 'pre');
+  const sum = a => a.reduce((t, x) => t + soloEur(x), 0), ssum = a => a.reduce((t, r) => t + r.v, 0);
+  const tot = sum(L), shT = ssum(S0), all = tot + shT, preT = sum(pre) + ssum(shPre), tripT = sum(trip) + ssum(shTrip);
   let h = `<section class="hero hero-ly solo-hero"><div class="hero-row"><div><div class="lbl">${shT ? '🔒 Sana düşen harcamalar' : '🔒 Kişisel harcamaların'}</div>
       <div class="big num">${eu(all)}</div><div class="eur num">bugünkü kurla ${tl(all)}</div>
       ${shT ? `<div class="eur num">Kişisel ${eu(tot)} · Ortak payın ${eu(shT)}</div>` : ''}
-      ${pre.length && (trip.length || shT) ? `<div class="eur num">Öncesi ${eu(sum(pre))} · Gezi ${eu(tripT)}</div>` : ''}</div>
+      ${preT && tripT ? `<div class="eur num">Öncesi ${eu(preT)} · Gezi ${eu(tripT)}</div>` : ''}</div>
       <div class="hero-mascot">${leyo('fis', 'l', 'Leyo')}</div></div>
     <div class="me">Kişisel harcamaları yalnız sen görürsün; seyahatin toplamına ve hesaplaşmaya girmez. Ortak paylar bilgi için burada; hesabı Hesap sekmesinde.</div></section>`;
   if (!L.length && !shT) return h + `<div class="card done leyo-empty">${leyo('fis', 'm')}<span>Kendi uçak biletin, kahven, taksin gibi bölüşülmeyen harcamaları sağ alttaki <b>+ Kişisel</b> ile ekle. Arkadaşların görmez.</span></div>`;
-  if (trip.length || shT){
-    const rows = [...trip.map(x => ({at:x.at, h:soloRow(x)})), ...sh.map(r => ({at:r.e.at, h:shareRow(r)}))].sort((a, c) => c.at - a.at);
-    h += `<div class="day">Seyahatte · ${eu(tripT)}</div><div class="list">${rows.map(r => r.h).join('')}</div>`
-      + (shT ? `<div class="wl num solo-tot"><div><span>Kişisel</span><span>${eu(sum(trip))}</span></div><div><span>Ortak harcamalardaki payın (${sh.length})</span><span>${eu(shT)}</span></div><div class="tot"><span>Seyahatte toplam</span><span>${eu(tripT)}</span></div></div>` : '');
-  }
-  if (pre.length) h += `<div class="day">Seyahat öncesi · ${eu(sum(pre))}</div><div class="list">${pre.map(soloRow).join('')}</div>`;
-  return h + `<p class="hint">Düzenlemek için dokun; kişisel kaydı silmek için satırı sağa ya da sola kaydır. 👥 işaretliler ortak harcamalardaki payın.</p>`;
+  const sec = (id, title, xs, rs, def) => {
+    if (!xs.length && !rs.length) return '';
+    const rows = [...xs.map(x => ({at:x.at, h:soloRow(x)})), ...rs.map(r => ({at:r.e.at, h:shareRow(r)}))].sort((a, c) => c.at - a.at), t = sum(xs) + ssum(rs);
+    const open = openDet[id] === undefined ? def : openDet[id];
+    return `<details class="more ssec" id="${id}" ${open ? 'open' : ''}><summary><span>${title}</span><b class="num">${eu(t)}</b></summary><div class="inner"><div class="list">${rows.map(r => r.h).join('')}</div>
+      <div class="wl num"><div><span>Kişisel (${xs.length})</span><span>${eu(sum(xs))}</span></div><div><span>Ortak harcamalardaki payın (${rs.length})</span><span>${eu(ssum(rs))}</span></div><div class="tot"><span>${title} toplam</span><span>${eu(t)}</span></div></div></div></details>`;
+  };
+  h += `<div class="ssecs">${sec('dSoloPre', 'Seyahat öncesi', pre, shPre, false)}${sec('dSoloTrip', 'Seyahatte', trip, shTrip, true)}</div>`;
+  return h + `<p class="hint">Bölüme dokununca açılır, tekrar dokununca kapanır. Kaydı düzenlemek için dokun; kişisel kaydı silmek için satırı sağa ya da sola kaydır. 👥 işaretliler ortak harcamalardaki payın.</p>`;
 }
 // Ortak harcamadaki payın satırı (Kişisel listede): kim ödedi, toplam ÷ kişi sayısı, senin payın.
 function shareRow(r){ const e = r.e, c = catById(e.cat), n = (e.among || []).length;
