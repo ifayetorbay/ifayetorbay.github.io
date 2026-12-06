@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>window.HEYBE_VER = '20261205125614';</script>
-<script src="heybe-web.js?v=20261205125614"></script>
+<script>window.HEYBE_VER = '20261207023536';</script>
+<script src="heybe-web.js?v=20261207023536"></script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -300,7 +300,10 @@ details.more .list{background:var(--bg);--row-bg:var(--bg)}
 .lg .av{width:28px;height:28px;font-size:.75rem}
 .lg small{display:block;color:var(--muted);font-size:.75rem}
 .wrow{display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:.92rem}
-.step{display:flex;align-items:center;gap:10px}
+.step{display:flex;align-items:center;gap:6px}
+.step b{min-width:3.2em;text-align:center}
+.step button.fine{font-size:1.15rem}
+.step button:not(.fine){font-size:.78rem;color:var(--muted)}
 .step button{width:32px;height:32px;border-radius:50%;border:1.5px solid var(--line);background:none;font-weight:700;font-size:1rem}
 .step b{min-width:28px;text-align:center}
 .whochips{display:flex;flex-direction:column;gap:10px}
@@ -1405,8 +1408,11 @@ const toCents = e => Math.round((e.cur === 'EUR' ? e.amount : e.amount / e.rate)
 
 // Tutarı kişilere böler; artan sentler sıradaki kişilere birer birer dağıtılır.
 // w: isteğe bağlı pay ağırlıkları ({id: 2} = o kişi iki pay alır, ör. çift); verilmezse herkes eşit.
+// Ağırlık (pay oranı) ondalıklı olabilir (2026-12-07, kullanıcı: "0,1 artırıp azaltalım"): 0,1–9,9; yoksa 1.
+const wOf = (w, id) => (w && w[id] > 0 ? w[id] : 1);
+const wTxt = x => Number.isInteger(x) ? String(x) : (Math.round(x * 10) / 10).toFixed(1).replace('.', ',');
 function splitShares(v, ids, w){
-  const wt = id => (w && w[id] > 1 ? w[id] : 1), tot = ids.reduce((s, id) => s + wt(id), 0);
+  const wt = id => wOf(w, id), tot = ids.reduce((s, id) => s + wt(id), 0);
   const out = {}; let used = 0;
   ids.forEach(id => { out[id] = Math.floor(v * wt(id) / tot); used += out[id]; });
   let rest = v - used;
@@ -3192,7 +3198,7 @@ function rowInner(e){
   // Kim girdi: aile modunda ödeyen yerine giren gösterilir; diğerlerinde giren ödeyenden farklıysa eklenir.
   const by = e.by && S.people.some(p => p.id === e.by) ? e.by : null;
   const who = isFamily() ? `✍️ ${nmE(by || e.paidBy)} girdi` : (e.paidBy === 'kasa' ? '💰 Kasadan' : `${nmE(e.paidBy)} ödedi`) + (by && by !== e.paidBy ? ` · ✍️ ${nm(by)} girdi` : '');
-  const wk = id => e.weights && e.weights[id] > 1 ? ` ×${e.weights[id]}` : '';
+  const wk = id => wOf(e.weights, id) !== 1 ? ` ×${wTxt(wOf(e.weights, id))}` : '';
   const among = e.among.length === S.people.length && !e.weights ? `${e.among.length} kişi` : e.among.map(id => nm(id) + wk(id)).join(', ');
   return `<button class="row${isBig(e) ? ' big' : ''}" data-edit="${e.id}"><span class="ic cat-${cat.id}" title="${cat.name}">${catSvg(cat.id)}</span>
     <span class="mid"><span class="d">${esc(e.desc)}</span><span class="m">${phaseOf(e, S) === 'pre' ? new Date(e.at).toLocaleDateString('tr-TR', {day:'numeric', month:'short'}) + ' · ' : ''}${who} · ${among}${e.hasPhoto ? ' · 🧾 fiş' : ''}</span>${e.when ? `<span class="m">${esc(bkLine(e))}</span>` : ''}${was ? `<span class="m rep">🔁 ${esc(was.desc)} yerine</span>` : ''}${e.place ? `<span class="m">📍 ${esc(e.place)}</span>` : ''}</span>
@@ -4076,9 +4082,10 @@ function payPreview(a){
 function eachNote(){
   const f = form, a = parseAmt(f.amount), n = f.among.length;
   if (!n) return 'En az bir kişi seç.';
-  const w = id => (f.weights && f.weights[id] > 1 ? f.weights[id] : 1), tot = f.among.reduce((s, id) => s + w(id), 0);
-  let t = tot === n ? (a > 0 ? `${n} kişiye bölünecek · kişi başı ${money(a / n, f.cur)}.` : `${n} kişiye eşit bölünecek.`)
-    : (a > 0 ? `${tot} paya bölünecek · pay başı ${money(a / tot, f.cur)}.` : `${tot} paya bölünecek.`);
+  const w = id => wOf(f.weights, id), tot = f.among.reduce((s, id) => s + w(id), 0);
+  const same = f.among.every(id => w(id) === 1);
+  let t = same ? (a > 0 ? `${n} kişiye bölünecek · kişi başı ${money(a / n, f.cur)}.` : `${n} kişiye eşit bölünecek.`)
+    : (a > 0 ? `${wTxt(tot)} paya bölünecek · pay başı ${money(a / tot, f.cur)}.` : `${wTxt(tot)} paya bölünecek.`);
   // Ödeyen dahil değilse "başkaları için ödedi" cümlesi onu anlatır; "dahil değil" listesinde tekrar yazılmaz.
   const payerOut = f.paidBy && f.paidBy !== 'kasa' && !f.among.includes(f.paidBy);
   const out = S.people.filter(p => !p.left && !f.among.includes(p.id) && !(payerOut && p.id === f.paidBy)).map(p => p.name);
@@ -4090,12 +4097,12 @@ function eachNote(){
 // açık; seçilende ✓ ve payı, dışarıdakinde "dahil değil". "Herkes" hepsini seçer; "Ben hariç" ve "Sadece ben" kalktı (kendini
 // çıkarmak için kendi adına dokunulur; yalnız kendine harcama "🔒 Sadece bana"dır).
 function pplHtml(){
-  const f = form, a = parseAmt(f.amount), w = id => (f.weights && f.weights[id] > 1 ? f.weights[id] : 1), tot = f.among.reduce((s, id) => s + w(id), 0);
+  const f = form, a = parseAmt(f.amount), w = id => wOf(f.weights, id), tot = f.among.reduce((s, id) => s + w(id), 0);
   // Geziye katılmayan gri ve seçisiz görünür (kişi + çarpı simgesiyle); dokununca o harcamaya eklenir (ör. iptal ücreti).
   return S.people.map(p => {
     const on = f.among.includes(p.id), gone = !!p.left, sh = on && a > 0 && tot ? money(a * w(p.id) / tot, f.cur) : '';
     const sub = !on ? (gone ? `${GONE_ICO} katılmıyor` : 'dahil değil') : [sh, p.id === f.paidBy ? 'ödeyen' : '', gone ? GONE_ICO : ''].filter(Boolean).join(' · ') || 'dahil';
-    return `<button type="button" class="pp${on ? ' sel' : ''}${gone ? ' gone' : ''}" data-among="${p.id}" aria-pressed="${on}"><span class="ck">${on ? '✓' : ''}</span><span class="pn"><b>${emojiOf(p.id)} ${esc(p.name)}${on && w(p.id) > 1 ? ` ×${w(p.id)}` : ''}</b><small class="num">${sub}</small></span></button>`;
+    return `<button type="button" class="pp${on ? ' sel' : ''}${gone ? ' gone' : ''}" data-among="${p.id}" aria-pressed="${on}"><span class="ck">${on ? '✓' : ''}</span><span class="pn"><b>${emojiOf(p.id)} ${esc(p.name)}${on && w(p.id) !== 1 ? ` ×${wTxt(w(p.id))}` : ''}</b><small class="num">${sub}</small></span></button>`;
   }).join('');
 }
 // Yalnız kendine bölünmüş, kendi ödediğin harcama borç doğurmaz: kişisel olarak kaydetmeyi öner (tek dokunuş; düzenlemede taşı).
@@ -4112,9 +4119,12 @@ function amongHtml(){
 }
 // "Paylar eşit değil mi?": kişi başına ×1…×9 pay (ör. çift ya da aile ×2).
 function weightsHtml(){
-  const f = form, w = id => (f.weights && f.weights[id] > 1 ? f.weights[id] : 1);
-  if (!f.showW) return `<button type="button" class="link" data-act="toggleweights">Paylar eşit değil mi? (ör. çift ×2)</button>`;
-  return `<div>${f.among.map(id => `<div class="wrow"><span>${nm(id)}</span><div class="step"><button type="button" data-wid="${id}" data-dw="-1" aria-label="Azalt">−</button><b class="num">×${w(id)}</b><button type="button" data-wid="${id}" data-dw="1" aria-label="Artır">+</button></div></div>`).join('')}
+  const f = form, w = id => wOf(f.weights, id);
+  if (!f.showW) return `<button type="button" class="link" data-act="toggleweights">Paylar eşit değil mi? (ör. çift ×2, yarım pay ×0,5)</button>`;
+  // Ondalıklı pay oranı (2026-12-07): iç düğmeler 0,1, dış düğmeler 1 adım; 0,1–9,9.
+  const b = (id, d, l, t) => `<button type="button" class="${Math.abs(d) < 1 ? 'fine' : ''}" data-wid="${id}" data-dw="${d}" aria-label="${t}">${l}</button>`;
+  return `<div>${f.among.map(id => `<div class="wrow"><span>${nm(id)}</span><div class="step">${b(id, -1, '−1', '1 azalt')}${b(id, -0.1, '−', '0,1 azalt')}<b class="num">×${wTxt(w(id))}</b>${b(id, 0.1, '+', '0,1 artır')}${b(id, 1, '+1', '1 artır')}</div></div>`).join('')}
+    <p class="hint">İçteki − / + 0,1, dıştaki −1 / +1 değiştirir (ör. ×1,5 bir buçuk pay).</p>
     <button type="button" class="link" data-act="toggleweights">tamam</button></div>`;
 }
 
@@ -8267,7 +8277,7 @@ function submit(){
     }
     const tlPaid = settleTL ? ((old && old.tlPaid) || []).filter(x => f.among.includes(x)) : [];
     const snap0 = !old && f.replaces ? JSON.stringify(S.entries) : null;   // 🔁 Değiştir: tek Geri al ikisini birden geri alır
-    const wts = Object.fromEntries(f.among.filter(x => f.weights && f.weights[x] > 1).map(x => [x, f.weights[x]]));
+    const wts = Object.fromEntries(f.among.filter(x => wOf(f.weights, x) !== 1).map(x => [x, wOf(f.weights, x)]));
     upsert({id, kind:'expense', desc:f.desc.trim(), cat:f.cat, amount:a, cur:f.cur, rate, paidBy:f.paidBy, among:f.among, weights:Object.keys(wts).length ? wts : null, at:atFromDay(f.date, old && old.at), by:old ? old.by || S.me : S.me, hasPhoto,
       photoId:f.photoChanged ? null : ((old && old.photoId) || null),
       settleTL, tlPaid, phase:f.phase || 'trip', place:f.place || null, lat:f.place ? f.lat : null, lon:f.place ? f.lon : null, dest:f.dest || null, ...(bkKind(f) ? {when:f.when || null, until:f.until || null, from:f.from || null, to:f.to || null} : {}), ...(bkKind(f) === 'stay' && f.bagOk ? {bagOk:true} : {}), ...(old && old.yerine ? {yerine:old.yerine} : {}), ...(old && old.city ? {city:old.city} : {}), ...tlx, ...v2f});
@@ -10821,7 +10831,7 @@ function exportCsv(){
   const d2 = t => new Date(t).toLocaleDateString('tr-TR');
   const rows = [['Tarih', 'Açıklama', 'Kategori', 'Dönem', 'Ödeyen', 'Bölüşülen', 'Tutar', 'Para birimi', 'Euro', 'TL (girildiği gün)']];
   S.entries.filter(e => e.kind === 'expense').sort((a, b) => a.at - b.at).forEach(e => rows.push([d2(e.at), e.desc, catById(e.cat).name, phaseOf(e, S) === 'pre' ? 'Seyahat öncesi' : 'Seyahatte',
-    e.paidBy === 'kasa' ? 'Ortak kasa' : rawName(e.paidBy), e.among.map(id => rawName(id) + (e.weights && e.weights[id] > 1 ? ' ×' + e.weights[id] : '')).join(', '),
+    e.paidBy === 'kasa' ? 'Ortak kasa' : rawName(e.paidBy), e.among.map(id => rawName(id) + (wOf(e.weights, id) !== 1 ? ' ×' + wTxt(wOf(e.weights, id)) : '')).join(', '),
     nf.format(e.amount), e.cur, nf.format(toCents(e) / 100), nf.format(tlKurus(e) / 100)]));
   const pays = S.entries.filter(e => e.kind === 'transfer').sort((a, b) => a.at - b.at);
   if (pays.length){ rows.push([]); rows.push(['Yapılan ödemeler']); rows.push(['Tarih', 'Kimden', 'Kime', 'Tutar', 'Para birimi', 'Not', 'Kapattığı borç']); pays.forEach(e => rows.push([d2(e.at), rawName(e.from), rawName(e.to), nf.format(e.amount), e.cur, e.note || '', paText(e)])); }
@@ -11103,7 +11113,7 @@ async function exportXlsx(){
   const exps = S.entries.filter(e => e.kind === 'expense').sort((a, b) => a.at - b.at);
   exps.forEach(e => {
     const r = h.addRow({d:new Date(e.at), a:e.desc, k:catById(e.cat).name, p:phaseOf(e, S) === 'pre' ? 'Seyahat öncesi' : 'Seyahatte',
-      o:isFamily() ? rawName(e.by || e.paidBy) : (e.paidBy === 'kasa' ? 'Ortak kasa' : rawName(e.paidBy)), b:e.among.map(id => rawName(id) + (e.weights && e.weights[id] > 1 ? ' ×' + e.weights[id] : '')).join(', '),
+      o:isFamily() ? rawName(e.by || e.paidBy) : (e.paidBy === 'kasa' ? 'Ortak kasa' : rawName(e.paidBy)), b:e.among.map(id => rawName(id) + (wOf(e.weights, id) !== 1 ? ' ×' + wTxt(wOf(e.weights, id)) : '')).join(', '),
       t:e.amount, c:e.cur, e:toCents(e) / 100, tl:tlKurus(e) / 100});
     r.getCell('d').numFmt = 'dd.mm.yyyy'; r.getCell('t').numFmt = '#,##0.00'; r.getCell('e').numFmt = EUR; r.getCell('tl').numFmt = TRY;
     r.getCell('k').fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FF' + mixHex(CAT_COLORS[e.cat] || '#999999', '#ffffff', .75).slice(1).toUpperCase()}};
@@ -12903,7 +12913,7 @@ document.addEventListener('click', ev => {
       drawSheetKeep(); return;
     }
     if (d.lrm !== undefined){ form.lines.splice(+d.lrm, 1); drawSheetKeep(); return; }
-    if (d.wid){ const w = form.weights || (form.weights = {}); w[d.wid] = Math.min(9, Math.max(1, (w[d.wid] || 1) + +d.dw)); drawSheetKeep(); return; }
+    if (d.wid){ const w = form.weights || (form.weights = {}); w[d.wid] = Math.min(9.9, Math.max(0.1, Math.round((wOf(w, d.wid) + +d.dw) * 10) / 10)); drawSheetKeep(); return; }
   }
   const planAt = i => totalPlan().plan[+i];
   switch (d.act){
