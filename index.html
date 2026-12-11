@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>window.HEYBE_VER = '20261211220940';</script>
-<script src="heybe-web.js?v=20261211220940"></script>
+<script>window.HEYBE_VER = '20261211224746';</script>
+<script src="heybe-web.js?v=20261211224746"></script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1004,6 +1004,8 @@ body.ro #view .card :is(input, select):not(#tMe), body.ro .pcard input, body.ro 
 .tfchip.t1{border-color:#D9820F;color:#B56A06}
 .tfchip.t2{border-color:#2A6FB0;color:#2A6FB0}
 .tfchip.t3{border-color:var(--pos);color:var(--pos)}
+.tfchip.xred{border-color:var(--neg);color:var(--neg)}
+.tfchip.xitiraz{border-color:#7B4FB0;color:#7B4FB0}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .tfchip.t1{border-color:#F0AE55;color:#F0AE55} :root:not([data-theme="light"]) .tfchip.t2{border-color:#6AA7E0;color:#6AA7E0}}
 :root[data-theme="dark"] .tfchip.t1{border-color:#F0AE55;color:#F0AE55} :root[data-theme="dark"] .tfchip.t2{border-color:#6AA7E0;color:#6AA7E0}
 .oplogo{width:22px;height:22px;border-radius:6px;display:inline-grid;place-items:center;background:#fff;border:1px solid var(--line);overflow:hidden;flex:none;vertical-align:middle}
@@ -2046,7 +2048,8 @@ function finansPayload(st, sh, me, o = {}){
   const S = sh || {};
   const kisisel = (S.solo || []).map(x => ({id:x.id, t:day(x.at), ad:x.desc || '', kat:x.cat || 'diger', para:x.cur || 'EUR', tutar:+x.amount || 0, eur:r2(eurOf(+x.amount || 0, x.cur || 'EUR', x.rate))}));
   const alisveris = (S.items || []).map(x => ({id:x.id, t:day(x.at), magaza:x.store || '', yer:x.outlet || '', para:x.cur || 'EUR', tutar:+x.amount || 0,
-    eur:r2(eurOf(+x.amount || 0, x.cur || 'EUR', x.cur === 'EUR' ? 1 : x.rate)), tf:x.tf && !x.noTF ? 1 : 0, ...(x.op ? {op:x.op} : {}), ...(x.stamp ? {muhur:1} : {})}));
+    eur:r2(eurOf(+x.amount || 0, x.cur || 'EUR', x.cur === 'EUR' ? 1 : x.rate)), tf:x.tf && !x.noTF ? 1 : 0, ...(x.op ? {op:x.op} : {}), ...(x.stamp ? {muhur:1} : {}),
+    ...(o.tfRef && o.tfRef[x.id] ? {iade:r2(o.tfRef[x.id])} : {}), ...(o.tfStep ? {adim:o.tfStep(x)} : {}), ...(x.tf === 1 && (x.tfx === 'red' || x.tfx === 'itiraz') ? {sorun:x.tfx} : {})}));
   const hediye = (S.gifts || []).map(x => ({kime:x.who || '', ne:x.what || '', tahmin:+x.est || 0, tamam:x.done ? 1 : 0}));
   let hesap = null;
   try { const tl = (totalParts(st, R).net[me] || 0) / 100, eur = (totalPartsE(st).net[me] || 0) / 100; hesap = {tl:r2(tl), eur:r2(eur)}; } catch(_) {}
@@ -4012,7 +4015,9 @@ function drawSheet(){
     body = `<p class="note"><b>${esc(i.store)}</b> · ${dayLabel(i.at)}${grp.length > 1 ? ` · ${grp.length} alışveriş` : ''} · ${e0(v)} · tahmini iade <b>≈ ${e0(r)}</b></p>
       <div class="f"><span class="lab">Şirket</span><div class="opchips">${[...tfOps(), ''].map(k => `<button type="button" class="chip opchip" data-tfop="${k}" aria-pressed="${(i.op || '') === k}">${opLogo(k)}${k ? TF_OPS[k] : 'Bilmiyorum'}</button>`).join('')}</div>
         <span class="note">Formun üstünde yazar.</span></div>
-      <div class="f"><span class="lab">Durum</span><div class="steps">${TF_STEPS.map(([t, h], k) => `<button type="button" class="tstep${k < sp ? ' done' : ''}" data-tfst="${k}" aria-pressed="${k === sp}"><span class="dot">${k < sp ? '✓' : k + 1}</span><span class="mid"><b>${t}</b><span class="m">${h}</span></span></button>`).join('')}</div></div>`;
+      <div class="f"><span class="lab">Durum</span><div class="steps">${TF_STEPS.map(([t, h], k) => `<button type="button" class="tstep${k < sp ? ' done' : ''}" data-tfst="${k}" aria-pressed="${k === sp}"><span class="dot">${k < sp ? '✓' : k + 1}</span><span class="mid"><b>${t}</b><span class="m">${h}</span></span></button>`).join('')}</div></div>
+      ${sp === 1 || sp === 2 ? `<div class="f"><span class="lab">Sorun</span><div class="opchips"><button type="button" class="chip" data-tfx="" aria-pressed="${!tfX(i)}">Yok</button>${Object.entries(TF_X).map(([k, x]) => `<button type="button" class="chip" data-tfx="${k}" aria-pressed="${tfX(i) === k}">${k === 'red' ? '⛔' : '📨'} ${x[0]}</button>`).join('')}</div>
+        <span class="note">${tfX(i) ? TF_X[tfX(i)][1] : 'Gümrük onaylamadıysa ya da itiraz ettiysen işaretle.'}</span></div>` : ''}`;
   } else if (f.mode === 'guide'){
     body = guideBody();
   } else if (f.mode === 'wiz'){
@@ -9671,7 +9676,7 @@ function finansHtml(){
 }
 async function finansGonder(){
   const kod = finansKod(); if (!kod){ toast('⚠ Önce bağlantı kodunu gir.'); return; }
-  let veri; try { veri = finansPayload(S, SH, S.me, {tid:S.tid}); } catch(e){ toast('❌ Özet hazırlanamadı.'); return; }
+  let veri; try { let tfRef = null; try { tfRef = shopCalc().ref; } catch(_) {} veri = finansPayload(S, SH, S.me, {tid:S.tid, tfRef, tfStep}); } catch(e){ toast('❌ Özet hazırlanamadı.'); return; }
   toast('💼 Gönderiliyor…');
   try {
     const r = await fetch(FIN_URL, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({kod, veri})});
@@ -9804,8 +9809,10 @@ function shopCalc(){
     const val = i => cur === 'EUR' ? shopEur(i) : shopSign(i) * i.amount, net = g.reduce((a, i) => a + val(i), 0) + rs.reduce((a, i) => a + val(i), 0);
     if (net < T.min - .005){ tfLost.add(k); g.forEach(i => { ref[i.id] = 0; }); rs.forEach(r => { ref[r.id] = 0; }); }
   }
-  const total = SH.items.reduce((a, i) => a + shopEur(i), 0), refund = Object.values(ref).reduce((a, v) => a + v, 0);
-  return {T, ref, short, total, refund};
+  // Gümrükte reddedilen ya da itirazdaki formun iadesi beklenen toplama girmez (2026-12-11, kullanıcı); fiş başına tutar ref'te kalır, ayrıca risk olarak verilir.
+  const total = SH.items.reduce((a, i) => a + shopEur(i), 0), xk = new Set(SH.items.filter(i => !i.ret && i.tf === 1 && (i.tfx === 'red' || i.tfx === 'itiraz')).map(shopGroup));
+  const inX = i => xk.has(i.ret ? retLink[i.id] : shopGroup(i)), refund = SH.items.reduce((a, i) => a + (inX(i) ? 0 : ref[i.id] || 0), 0), risk = SH.items.reduce((a, i) => a + (inX(i) ? ref[i.id] || 0 : 0), 0);
+  return {T, ref, short, total, refund, risk};
 }
 const e0 = v => nf.format(v) + ' €';
 // Kişisel özet: bu seyahat bana kaça mal oldu — ortak harcamalardaki payım (seyahat öncesi / seyahatte) ve
@@ -10491,7 +10498,7 @@ function shopRowsHtml(){
       return `<div class="srow2"><button class="row" data-shopx="${i.id}" aria-expanded="${open}">${brandTile(i.store)}<span class="mid"><span class="d">${esc(i.store)}<span class="chev" aria-hidden="true">▾</span></span>
           ${r > 0 ? `<span class="amtin num"><b>${money(i.amount, i.cur)}</b>${i.cur !== 'EUR' ? ` · ${e0(shopEur(i))}` : ''}</span>` : ''}<span class="m">${dayLabel(i.at)}${r > 0 ? ` · iade ≈ ${e0(r)}${Object.values(retLink).includes(shopGroup(i)) ? ' · ↩️ bir kısmı iade edildi' : ''}` : short[i.id] > 0 ? ` · tax-free için ${money(short[i.id], T.cur)} daha` : i.noTF ? ' · tax-free yok' : ''}${(i.lines || []).length ? ` · ${i.lines.length} ürün` : ''}</span>${(() => { const c = trCompare(i, r); return c ? `<span class="m">${trBadge(c)}${c.n > 1 ? ` (${c.n} ürün)` : ''}</span>` : ''; })()}</span>
           ${r > 0 ? '' : `<span class="amt num"><b>${money(i.amount, i.cur)}</b>${i.cur !== 'EUR' ? `<small>${e0(shopEur(i))}</small>` : ''}</span>`}</button>
-        ${r > 0 ? `<button class="tfbox" data-tf="${i.id}" aria-label="Tax-free formu: ${i.op ? esc(opName(i.op)) + ', ' : ''}${TF_LABEL[sp]}">${i.op ? `<span class="tfop">${opLogo(i.op)}${esc(opName(i.op))}</span>` : ''}<span class="tfchip t${sp}">${TF_CHIP[sp]}</span></button>` : ''}</div>`;
+        ${r > 0 ? `<button class="tfbox" data-tf="${i.id}" aria-label="Tax-free formu: ${i.op ? esc(opName(i.op)) + ', ' : ''}${tfLabel(i)}">${i.op ? `<span class="tfop">${opLogo(i.op)}${esc(opName(i.op))}</span>` : ''}<span class="tfchip t${sp}${tfX(i) ? ' x' + tfX(i) : ''}">${tfX(i) ? '⚠ ' + TF_X[tfX(i)][2] : TF_CHIP[sp]}</span></button>` : ''}</div>`;
     })(), open, ref, hit); }).join('') + `</div>`;
   }
   if (q && !h) return `<p class="hint">“${esc(shopQ.trim())}” ile eşleşen alışveriş yok.</p>`;
@@ -10548,13 +10555,13 @@ function shopDelete(id){
   });
 }
 function viewShopList(){
-  const {T, ref, short, total, refund} = shopCalc();
+  const {T, ref, short, total, refund, risk} = shopCalc();
   const grp = f => new Set(SH.items.filter(i => ref[i.id] > 0 && f(i)).map(shopGroup)).size;
   const tfOpen = grp(i => tfStep(i) === 0), tfWait = grp(i => tfStep(i) === 1 || tfStep(i) === 2);
   const sugg = (T && OUTLETS[T.code]) || [];
   const sv = (() => { const cs = SH.items.map(i => trCompare(i, ref[i.id])).filter(Boolean); return cs.length ? {gain:cs.reduce((a, c) => a + c.tr - c.net, 0), n:cs.reduce((a, c) => a + c.n, 0)} : null; })();
   let h = !SH.items.length ? '' : `<section class="hero"><div><div class="lbl">🛍️ Alışverişlerin</div><div class="big num">${e0(total)}</div>
-      <div class="eur num">tahmini tax-free iadesi ≈ ${e0(refund)} · net ${e0(total - refund)}</div></div>
+      <div class="eur num">tahmini tax-free iadesi ≈ ${e0(refund)} · net ${e0(total - refund)}${risk > .5 ? ` · ⚠ itirazda/reddedilen ${e0(risk)} hesaba katılmadı` : ''}</div></div>
       ${sv ? `<div class="me">🇹🇷 Senin girdiğin Türkiye fiyatlarına göre ${sv.n} üründe <b>≈ ${nf0.format(Math.abs(sv.gain))} ₺ ${sv.gain >= 0 ? 'kârdasın' : 'daha pahalı'}</b> (tax-free dahil).</div>` : ''}</section>`;
   h += `<section class="budget shoph">
     <div class="bhead" data-hhost><span>Alışveriş${help('taxfree')}</span></div>
@@ -11614,7 +11621,7 @@ function tripXlsx(ExcelJS, R){
   head(sa.getRow(1));
   SD.items.forEach(i => { const r0 = SD.ref[i.id] || 0, c = trCompare(i, r0);
     const r = sa.addRow([new Date(i.at), i.store + (i.ret ? ' (ürün iadesi)' : ''), i.outlet || i.place || '', shopAmt(i), i.cur, Math.round(shopEur(i) * 100) / 100, Math.round(r0 * 100) / 100,
-      i.ret ? (r0 ? 'formdan düşüldü' : 'etkisi yok') : r0 > 0 ? TF_LABEL[tfStep(i)] : (i.noTF ? 'yok' : 'sınır altı'), r0 > 0 && i.op ? opName(i.op) : '', (i.lines || []).length, c ? c.tr : null, c ? 1 - c.net / c.tr : null]);
+      i.ret ? (r0 ? 'formdan düşüldü' : 'etkisi yok') : r0 > 0 ? tfLabel(i) : (i.noTF ? 'yok' : 'sınır altı'), r0 > 0 && i.op ? opName(i.op) : '', (i.lines || []).length, c ? c.tr : null, c ? 1 - c.net / c.tr : null]);
     r.getCell(1).numFmt = 'dd.mm.yyyy'; r.getCell(4).numFmt = '#,##0.00'; r.getCell(6).numFmt = EUR; r.getCell(7).numFmt = EUR; r.getCell(11).numFmt = TRY0; r.getCell(12).numFmt = '0%';
     r.getCell(2).fill = tint(SD.colorOf(i.store)); if (r0 > 0 && !i.ret) r.getCell(8).font = {bold:true, color:{argb:'FF' + TF_COLOR[tfStep(i)].slice(1)}}; });
   const nI = SD.items.length, aEnd = Math.max(2, nI + 1), aTot = nI + 2;
@@ -12547,7 +12554,11 @@ function opLogo(k){
 const tfStep = i => i.tf === 2 ? 3 : i.tf === 1 ? (i.stamp ? 2 : 1) : 0;
 const TF_STEPS = [['Form alınmadı', 'Mağazadan tax-free formunu iste.'], ['Form bende', 'AB’den son çıkışta gümrükte (kiosk) onaylat.'], ['Onaylandı', 'İade bekleniyor; karta iade haftalar sürebilir.'], ['İade alındı', 'Para geldi 💶']];
 const TF_CHIP = ['Form al ›', 'Form bende', 'Onaylandı', 'İade alındı'];
-function setStep(i, st){ i.tf = st === 3 ? 2 : st >= 1 ? 1 : 0; if (st === 2 || st === 3) i.stamp = true; else delete i.stamp; }
+function setStep(i, st){ i.tf = st === 3 ? 2 : st >= 1 ? 1 : 0; if (st === 2 || st === 3) i.stamp = true; else delete i.stamp; if (st === 0 || st === 3) delete i.tfx; }
+// Sorun (2026-12-11, kullanıcı onayı): gümrükte reddedildi / itirazda. Adımdan ayrı tutulur (i.tfx); form bende ya da onaylandıyken anlamlı, iade alınınca silinir.
+const TF_X = {red:['Gümrükte reddedildi', 'Gümrük onaylamadı; şirketin sitesinden itiraz edebilirsin.', 'Reddedildi', '#B23A26'], itiraz:['İtirazda', 'İtiraz gönderildi; cevap bekleniyor.', 'İtirazda', '#7B4FB0']};
+const tfX = i => i && i.tf === 1 && TF_X[i.tfx] ? i.tfx : '';
+const tfLabel = i => tfX(i) ? TF_X[tfX(i)][0] : TF_LABEL[tfStep(i)];
 const tfOps = () => { const T = taxInfo(); return [...(TF_BY_COUNTRY[T && T.code] || ['gb', 'planet']), 'diger']; };
 const opName = k => TF_OPS[k] || 'Şirket seçilmedi';
 // Bu mağazada daha önce seçilen şirket (yeni alışverişte kendiliğinden gelir).
@@ -12864,10 +12875,11 @@ document.addEventListener('click', ev => {
   if (d.gift){ const g = SH.gifts.find(x => x.id === d.gift); g.done = !g.done; saveShop(); render(); if (g.done) toast(`🎁 ${g.who} için alındı`); return; }
   if (d.tf){ openSheet({mode:'tfform', iid:d.tf}); return; }
   // Tax-free formu penceresi: şirket ve adım tek dokunuşla; aynı mağaza + gün formundaki bütün alışverişlere yazılır.
-  if (d.tfop !== undefined || d.tfst !== undefined){
+  if (d.tfop !== undefined || d.tfst !== undefined || d.tfx !== undefined){
     const i = SH.items.find(x => x.id === form.iid); if (!i) return;
     const grp = SH.items.filter(x => shopGroup(x) === shopGroup(i));
     if (d.tfop !== undefined) grp.forEach(x => { if (d.tfop) x.op = d.tfop; else delete x.op; });
+    else if (d.tfx !== undefined){ grp.forEach(x => { if (d.tfx){ x.tfx = d.tfx; if (d.tfx === 'red') delete x.stamp; } else delete x.tfx; }); if (d.tfx === 'red') toast('Reddedildi olarak işaretlendi; itiraz edince "İtirazda" seç.'); }
     else { const st = +d.tfst; grp.forEach(x => setStep(x, st)); if (st === 1) toast('Formu sakla; AB’den son çıkışta gümrükte onaylat.'); if (st === 3) toast('İade alındı 💶'); }
     saveShop(); drawSheetKeep(); render(); return;
   }
