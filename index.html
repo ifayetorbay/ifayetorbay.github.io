@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>window.HEYBE_VER = '20261207023536';</script>
-<script src="heybe-web.js?v=20261207023536"></script>
+<script>window.HEYBE_VER = '20261211220940';</script>
+<script src="heybe-web.js?v=20261211220940"></script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2026,6 +2026,35 @@ function remindCore(B, now, o = {}){
   const ord = {hazirlik:0, trip:1, in:1, out:1, event:1, rota:2, eksik:3, taxfree:4, odeme:5, hava:6};
   return out.sort((a, b) => (a.k === 'hazirlik' ? -1 : 0) - (b.k === 'hazirlik' ? -1 : 0) || a.d.localeCompare(b.d) || (a.t || '99:99').localeCompare(b.t || '99:99') || ord[a.k] - ord[b.k]);
 }
+
+// ---- 💼 Finansa gönder (2026-12-11, kullanıcı onayı): İlker Finans'ın Yurt Dışı sekmesindeki gezi kartı için özet ----
+// YALNIZ bu kişinin verisi: ortak harcamalardaki payı (kendi para biriminde ve euro), kendi kişisel kayıtları, alışverişi, hediyeleri
+// ve hesaplaşmadaki kalanı. Başkalarının kişisel verisi, ödediği tutarlar ve adları gitmez (yalnız "ben ödedim" işareti ve kişi sayısı).
+// st: seyahat durumu (people, trip, entries), sh: bu kişinin Kişisel alanı (SH), me: bu telefonun kişisi. o.day(ts) → 'YYYY-AA-GG'.
+function finansPayload(st, sh, me, o = {}){
+  const T = st.trip || {}, R = o.R || T.rate || 0, P = (st.people || []).find(p => p.id === me) || {};
+  const day = o.day || (ts => { const d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
+  const r2 = x => Math.round(x * 100) / 100, eurOf = (a, cur, rate) => cur === 'EUR' ? a : (rate > 0 ? a / rate : 0);
+  const ortak = [];
+  (st.entries || []).forEach(e => {
+    if (e.kind !== 'expense' || !Array.isArray(e.among) || !e.among.includes(me)) return;
+    const pay = (splitShares(Math.round(e.amount * 100), e.among, e.weights)[me] || 0) / 100;
+    if (!pay) return;
+    ortak.push({id:e.id, t:day(e.at), ad:e.desc || '', kat:e.cat || 'diger', ph:phaseOf(e, st), para:e.cur, pay, eur:r2(eurOf(pay, e.cur, e.rate)),
+      ben:e.paidBy === me ? 1 : 0, ...(e.paidBy === me ? {top:+e.amount} : {}), kisi:e.among.length, yer:e.place || '', ...(e.iade ? {iade:1} : {})});
+  });
+  const S = sh || {};
+  const kisisel = (S.solo || []).map(x => ({id:x.id, t:day(x.at), ad:x.desc || '', kat:x.cat || 'diger', para:x.cur || 'EUR', tutar:+x.amount || 0, eur:r2(eurOf(+x.amount || 0, x.cur || 'EUR', x.rate))}));
+  const alisveris = (S.items || []).map(x => ({id:x.id, t:day(x.at), magaza:x.store || '', yer:x.outlet || '', para:x.cur || 'EUR', tutar:+x.amount || 0,
+    eur:r2(eurOf(+x.amount || 0, x.cur || 'EUR', x.cur === 'EUR' ? 1 : x.rate)), tf:x.tf && !x.noTF ? 1 : 0, ...(x.op ? {op:x.op} : {}), ...(x.stamp ? {muhur:1} : {})}));
+  const hediye = (S.gifts || []).map(x => ({kime:x.who || '', ne:x.what || '', tahmin:+x.est || 0, tamam:x.done ? 1 : 0}));
+  let hesap = null;
+  try { const tl = (totalParts(st, R).net[me] || 0) / 100, eur = (totalPartsE(st).net[me] || 0) / 100; hesap = {tl:r2(tl), eur:r2(eur)}; } catch(_) {}
+  const sehir = Object.keys(T.guide || {}).concat(Object.keys(T.gtrial || {})).filter((c, i, a) => c && a.indexOf(c) === i);
+  return {v:1, kaynak:'heybe', gonderim:new Date(o.now || Date.now()).toISOString(),
+    trip:{id:o.tid || T.id || '', ad:T.name || '', bas:T.start || '', bit:T.end || '', ulke:T.country || '', kur:R, kisi:(st.people || []).filter(p => !p.left).length, sehir},
+    ben:P.name || '', ortak, kisisel, alisveris, hediye, hesap};
+}
 </script>
 
 <script id="plan">
@@ -3683,6 +3712,7 @@ function viewTrip(){
     <div class="f"><label for="tMe">Bu telefonu kim kullanıyor?${help('me')}</label>
       ${myUid && myPerson() ? `<div style="display:flex;gap:8px;align-items:center"><div class="inp locked" style="flex:1">${emojiOf(S.me)} ${nm(S.me)} 🔒</div>${isTripAdmin() || selfFixLeft() ? `<button type="button" class="btn" data-release="${S.me}">Değiştir${isTripAdmin() ? '' : ` · ${Math.ceil(selfFixLeft() / 60e3)} dk`}</button>` : ''}</div><span class="note">Bu telefon/hesap ${nm(S.me)} olarak tanımlı; başka bir kişi seçilemez.${isTripAdmin() ? '' : selfFixLeft() ? ' Yanlışsa birkaç dakika içinde (bir kez) kendin değiştirebilirsin; sonrası için grupta söyle.' : ' Yanlış seçtiysen grupta söyle, düzeltilir.'}</span>`
         : `<select class="inp" id="tMe" data-bind="me">${opt(S.me)}</select><span class="note">Harcama eklerken “ödeyen” otomatik bu kişi seçilir.</span>`}</div>
+    ${finansHtml()}
     <div class="toggle"><div><b>🐦 Leyo animasyonları</b><div class="note">Maskot Leyo hareket etsin. Kapalıyken durgun durur; telefonda “hareketi azalt” açıksa zaten durur. Yalnız bu telefonda.</div></div><input type="checkbox" class="sw" id="tLeyo" ${leyoAnimPref() ? 'checked' : ''} aria-label="Leyo animasyonları"></div>
   </div></details>
   </div>
@@ -9626,6 +9656,32 @@ function animateEnter(v){
     requestAnimationFrame(step);
   }
 }
+// 💼 Finansa gönder (2026-12-11, kullanıcı onayı): İlker Finans (www.ilkerfinans.com) Yurt Dışı sekmesindeki gezi kartı.
+// Bağlantı kodu bir kez girilir, yalnız bu telefonda saklanır (heybe-finans-kod). Giden: finansPayload (yalnız bu kişinin verisi).
+const FIN_URL = 'https://dohlsdwzmgwphxilnqby.supabase.co/functions/v1/heybe-al';
+function finansKod(){ try { return localStorage.getItem('heybe-finans-kod') || ''; } catch(_) { return ''; } }
+function finansSon(){ try { return (JSON.parse(localStorage.getItem('heybe-finans-son') || '{}') || {})[S.tid] || 0; } catch(_) { return 0; } }
+function finansHtml(){
+  if (!S.me || S.sample || !person(S.me)) return '';
+  const k = finansKod(), son = finansSon();
+  return `<div class="f"><label for="tFinKod">💼 Aile bütçesine gönder</label>
+    ${k ? `<div style="display:flex;gap:8px"><button type="button" class="btn pri" data-act="fingonder" style="flex:1">💼 Finansa gönder</button><button type="button" class="btn sm" data-act="finkodsil">Kodu sil</button></div>`
+      : `<div style="display:flex;gap:8px"><input class="inp" id="tFinKod" type="password" autocomplete="off" placeholder="Bağlantı kodu" style="flex:1;min-width:0"><button type="button" class="btn sm" data-act="finkod">Kaydet</button></div>`}
+    <span class="note">Yalnız senin payın, kişisel harcamaların ve alışverişin İlker Finans'a gider; başkalarının kişisel kayıtları gitmez.${son ? ` Son gönderim: ${new Date(son).toLocaleString('tr-TR', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}.` : ''} Kod yalnız bu telefonda saklanır.</span></div>`;
+}
+async function finansGonder(){
+  const kod = finansKod(); if (!kod){ toast('⚠ Önce bağlantı kodunu gir.'); return; }
+  let veri; try { veri = finansPayload(S, SH, S.me, {tid:S.tid}); } catch(e){ toast('❌ Özet hazırlanamadı.'); return; }
+  toast('💼 Gönderiliyor…');
+  try {
+    const r = await fetch(FIN_URL, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({kod, veri})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.hata || ('HTTP ' + r.status));
+    try { const m = JSON.parse(localStorage.getItem('heybe-finans-son') || '{}') || {}; m[S.tid] = Date.now(); localStorage.setItem('heybe-finans-son', JSON.stringify(m)); } catch(_) {}
+    const t = A => A.reduce((x, o) => x + (+o.eur || 0), 0), e0 = v => '€' + nf0.format(Math.round(v));
+    toast(`✅ Finansa gönderildi · payın ${e0(t(veri.ortak))}, kişisel ${e0(t(veri.kisisel))}, alışveriş ${e0(t(veri.alisveris))}`); render();
+  } catch(e){ toast('❌ Gönderilemedi: ' + (e.message === 'Failed to fetch' ? 'internet yok ya da bağlantı koptu' : e.message)); }
+}
 function toast(m, btn){
   document.querySelectorAll('.toast').forEach(x => x.remove());
   const d = document.createElement('div'); d.className = 'toast'; d.textContent = m;
@@ -12762,6 +12818,9 @@ document.addEventListener('click', ev => {
   }
   if (!isManager() && (d.delp || d.leave || d.rejoin || d.fam || d.admin || MGR_ACTS.has(d.act))){ mgrOnly(); return; }
   if (d.act === 'leyobrief'){ openLeyoBrief(); return; }
+  if (d.act === 'finkod'){ const v = (document.getElementById('tFinKod') || {}).value || ''; if (v.trim().length < 8){ toast('⚠ Kod en az 8 karakter olmalı.'); return; } try { localStorage.setItem('heybe-finans-kod', v.trim()); } catch(_) {} toast('✅ Bağlantı kodu kaydedildi'); render(); return; }
+  if (d.act === 'finkodsil'){ try { localStorage.removeItem('heybe-finans-kod'); } catch(_) {} toast('Bağlantı kodu silindi'); render(); return; }
+  if (d.act === 'fingonder'){ finansGonder(); return; }
   if (d.act === 'gshare'){ if (gShareFile) navigator.share({files:[gShareFile], title:gShareFile.name}).catch(() => {}); t.closest('.toast')?.remove(); return; }
   if (d.act === 'gundo2'){ if (gzUndo){ gzUndo(); gzUndo = null; } t.closest('.toast')?.remove(); return; }
   if (d.g === 'more'){ (t.closest('.swr') || t.closest('.pli')).classList.toggle('open'); return; }
